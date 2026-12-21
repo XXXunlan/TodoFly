@@ -1,0 +1,32 @@
+# TodoFly 1.3.2 测试
+
+请在 Windows 11 x64 上，从仓库根目录执行。若机器上正在运行 TodoFly，窗口测试仍会使用自己的临时数据目录和模拟 HTTP 响应。
+
+| 命令 | 范围 |
+| --- | --- |
+| `dotnet run --project tests -c Release` | 67 项离线测试，包括五种托盘计数范围、旧设置兼容、标题日期识别、手动清除后的保护、仅写日期、时区、跨日、排序、筛选、DPAPI 缓存、网络异常、限流、命令确认与 72 种坐标组合 |
+| `dotnet run --project tests -c Release -- --ui` | 创建真实 WPF 窗口和临时托盘图标。用模拟数据测试主题、尺寸、添加、编辑、6 秒撤销、无日期状态记忆、光标位置、日期预览、重复点击、失败恢复、Esc 和焦点切换 |
+| `dotnet run --project tests -c Release -- --ui --timer` | 在界面测试后额外等待 63 秒，验证后台增量同步 |
+| `dotnet run --project tests -c Release -- --ui --preview` | 将隔离窗口直接渲染为 PNG 序列，保存在 `artifacts/sequence`。窗口截图在 `artifacts` 目录下，不读取桌面像素 |
+| `dotnet run --project tests -c Release -- --icon` | 使用应用内的矢量图案重新生成 `src/app.ico` |
+
+窗口测试还会向测试窗口单独发送任务栏重建和恢复通知，验证图标仍存在、重复注册、图标丢失以及数量不变时的恢复。测试不会重启 Explorer 或让电脑进入睡眠。
+
+### 连接真实环境的测试
+
+- `--shell` 会实际操作已经运行的 TodoFly 图标，并在使用默认快捷键时触发该组合键。运行前请关闭面板，并确认快捷键由 TodoFly 注册。
+- `--check-dates` 只读拉取当前账户，在独立临时缓存中比较日期。命令行只显示标识摘要及日期，不打印任务标题。
+- `--live` 读取当前 Windows 账户保存的真实 Todoist 授权，拉取任务、项目并更新本地缓存。
+- **只有显式追加 `--write` 才执行真实写入测试。** 该测试会在收件箱创建一条带随机标记的任务，修改日期、时间和优先级，然后完成该任务，并在账户中留下完成记录。建议使用专门的测试账户。运行真实同步测试前请先退出常驻实例，避免多个进程同时写缓存。
+
+### 预览动图
+
+从仓库根目录运行带 `--preview` 的窗口测试，开启系统动画并保持面板可见。安装 FFmpeg 后可用以下命令将预览帧编码为 GIF。
+
+```powershell
+ffmpeg -y -framerate 30 -i artifacts/sequence/frame%02d.png -filter_complex "color=c=0xE6E9EF:s=622x1060:r=30[bg];[bg][0:v]overlay=(W-w)/2:(H-h)/2:shortest=1:format=rgb,scale=410:-1:flags=lanczos,tpad=start_duration=0.65:start_mode=clone:stop_mode=clone:stop_duration=1.1,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" -loop 0 docs/completion.gif
+```
+
+### 当前覆盖范围
+
+开发机实测为 Windows 11、单屏 2560 × 1600、150% 缩放。多屏和其他缩放比例仅验证了坐标算法。浅色和深色通过应用设置切换，未修改系统主题。撤销、失败恢复和日期写入边界用隔离数据验证。真实账户的日期检查请使用 `--check-dates`，避免重复提交。

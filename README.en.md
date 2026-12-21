@@ -1,0 +1,95 @@
+# TodoFly
+
+[简体中文](README.md) · **English**
+
+A Windows 11 tray flyout for Todoist. Press **Ctrl + Alt + J** to check today’s plans, finish a task or jot down a new one. The current app interface is in Simplified Chinese.
+
+[Download the installer](https://github.com/XXXunlan/TodoFly/releases/latest/download/TodoFly-Setup.exe) · [Releases](https://github.com/XXXunlan/TodoFly/releases) · [Tests](TESTING.md) · [GPL-3.0-only](LICENSE)
+
+<p>
+  <img src="docs/light.png" width="318" alt="Light task list">
+  <img src="docs/completion.gif" width="335" alt="Completing a task in dark mode">
+</p>
+
+**You have six seconds to undo a check-off.** The row folds away and a countdown appears above the input field. Click 撤销 or press Ctrl + Z to restore it. TodoFly waits until the countdown expires before sending the completion to Todoist, so you can undo recurring tasks too. The timer continues while the panel is closed. Undo works newest first, including when Windows animations are off.
+
+## Install
+
+Local date detection is on by default. On sync it can write dates to existing undated Todoist tasks. See the rules below.
+
+1. Run `TodoFly-Setup.exe` on Windows 11 x64. The unsigned per-user installer includes the .NET 10 runtime and enables launch at sign-in.
+2. Copy your [personal API token](https://www.todoist.com/help/todoist/integrations/find-your-api-token-Jpzx9IIlB) from Todoist Settings › Integrations › Developer. Paste it into the connection window and click 验证并连接. Keep the token out of issues and screenshots.
+3. If the tray icon is hidden, turn on TodoFly in Windows Settings › Personalization › Taskbar › Other system tray icons.
+
+| Action | Result |
+| --- | --- |
+| Click the icon or press Ctrl + Alt + J | Toggle the flyout. Press Esc or click outside to dismiss it. |
+| Click a circle | Complete a task after the six-second undo window. Todoist schedules the next occurrence of recurring tasks. |
+| Click 无日期 in the header | Show three undated tasks at the top. Expand to see all or click the header button again to hide them. The app remembers this choice. |
+| Click a title | Open details, change the date, local time or priority, or open the task in Todoist. |
+| Type in the bottom field and press Enter | Quick Add using the language configured in Todoist. Try “Read chapter 3 tomorrow at 9am p2”. |
+| Press F5 | Sync now. |
+| Right-click the tray icon | Open settings. 常规 covers appearance, sync, shortcuts and startup. 任务 controls filters and date detection. 账户 contains account actions, updates and exit. Click 保存设置 to save. |
+
+The default view covers overdue items, today, tomorrow and the rest of the next seven days. Timed tasks become overdue when their time passes. All-day tasks become overdue the next day. The app uses the scheduled date first and the deadline as a fallback. Editing the date changes the schedule only.
+
+Right-click the tray icon, choose a badge scope under **常规 › 托盘计数范围**, then click **保存设置** to apply it immediately. Hover over the icon for the scope and exact count. The icon shows a check mark at zero or when numbers are disabled, and 99+ above 99.
+
+| Badge scope | Open tasks counted |
+| --- | --- |
+| 今天及逾期 (default) | Today and overdue, with project and priority filters |
+| 仅今天 | Today only, including tasks whose time has passed today, with the same filters |
+| 当前面板 | All tasks in the filtered panel, including collapsed items and undated tasks when enabled |
+| 全部有日期任务 | All tasks with a scheduled date or deadline across the account, regardless of filters |
+| 全部未完成任务 | All open tasks across the account, including undated tasks, regardless of filters |
+
+## Local date detection
+
+Type `Reading group 12.17 20:00` to preview the detected time. Todoist Quick Add gets the original input first. On sync, TodoFly checks titles of tasks with neither a scheduled date nor a deadline, including tasks created in other clients. It writes only the detected date and time.
+
+- Supported forms include `12.17`, `12/17`, `12月17号`, `2026-12-17`, `下午三点半` and `20:00`. Month comes first. When the year is omitted, the app uses the creation year and rolls forward a year if the date is more than seven days before creation.
+- Chinese relative phrases such as 明天 and 下周一 are anchored to the local creation date and only used for recently created tasks, up to two calendar days old. The parser skips multiple dates, common prices, versions, URLs and invalid dates. Bare numbers like `12.17` are interpreted as dates and can be ambiguous.
+- Each sync fills up to ten dates. Once TodoFly has observed a date, clearing it suppresses re-detection for the same title while the local cache is retained.
+- To turn off local detection, open 设置 › 任务, disable 自动补全日期 and save. No third-party language model receives your tasks.
+
+<details>
+<summary>Undated tasks, date preview and settings</summary>
+
+<img src="docs/undated.png" width="318" alt="Undated tasks"> <img src="docs/date-preview.png" width="318" alt="Date preview">
+<img src="docs/settings.png" width="318" alt="General settings"> <img src="docs/rules.png" width="318" alt="Task preferences">
+
+</details>
+
+## Privacy and updates
+
+TodoFly connects directly to [Todoist API v1](https://developer.todoist.com/api/v1/). Incremental sync runs every 60 seconds by default, with an on-demand refresh when opening the flyout. Windows DPAPI protects the token, cache, pending completions and preferences under `%LOCALAPPDATA%\TodoFly`. After an interrupted shutdown, the app checks pending completions against the next sync before submitting them. Failed completions return to the list. If a new task is unconfirmed, refresh before resubmitting.
+
+Use 设置 › 账户 › 断开连接 to clear the local account and cache. Run a newer installer to update in place. Uninstall from Windows Settings › Apps › Installed apps. Removing the app does not delete your cloud tasks.
+
+## Build
+
+Use Windows 11 x64, the .NET 10 SDK and PowerShell 7. The app uses C#, WPF, DWM and the Windows notification area. Setup uses the .NET Framework compiler included with Windows.
+
+```powershell
+git clone https://github.com/XXXunlan/TodoFly.git
+cd TodoFly
+dotnet build src -c Release
+dotnet run --project tests -c Release
+.\build.ps1
+```
+
+The installer is written to `artifacts\TodoFly-Setup.exe`. The standalone build is in `artifacts\release\`. See [TESTING.md](TESTING.md) for the test commands, artwork and preview generation.
+
+## Repository history
+
+On December 21, 2026, we consolidated the Git history into a single initial commit based on v1.3.2. We updated the documentation and source archive only. The application code, build scripts and published installer are unchanged. Copies obtained under the MIT license remain available for use under those terms.
+
+## License
+
+Copyright © 2026 Xunlan
+
+Starting with v1.3.2, TodoFly is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may use, modify and redistribute TodoFly under those terms. TodoFly comes without warranty.
+
+Each [release](https://github.com/XXXunlan/TodoFly/releases) includes the corresponding source and build scripts. When distributing binaries, provide the corresponding source as described in GPL section 6 and retain the license, copyright and third-party notices. The bundled .NET components retain their own licenses, listed in `ThirdPartyNotices.txt`.
+
+TodoFly is an independent client, unaffiliated with Doist.
