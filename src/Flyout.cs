@@ -18,7 +18,8 @@ internal partial class Flyout : Window
     Sync api;
     nint hwnd;
     int hotId = 17;
-    string lastTip = "", alert = "", info = "", draft = "";
+    string lastTip = "", alert = "", info = "", draft = "", busyText = "";
+    readonly System.Threading.CancellationTokenSource lifetime = new();
     bool busy, closing, modal, dark, registered, hotOk = true;
     Win.Pt anchor;
     DateTime lastTry, minute;
@@ -77,7 +78,7 @@ internal partial class Flyout : Window
                 e.Handled = true; UndoLatest(); return;
             }
             if (e.Key == Key.Escape) { e.Handled = true; Dismiss(); }
-            else if (e.Key == Key.F5 && page == Page.Home) { e.Handled = true; _ = Run(); }
+            else if (e.Key == Key.F5 && page == Page.Home) { e.Handled = true; _ = Run(manualRefresh: true); }
         };
         DpiChanged += (_, _) => Dispatcher.InvokeAsync(() => { if (IsVisible) Fit(); });
         clock.Tick += (_, _) => Tick();
@@ -95,6 +96,8 @@ internal partial class Flyout : Window
     public void Cleanup()
     {
         clock.Stop();
+        try { lifetime.Cancel(); } catch { }
+        lifetime.Dispose();
         plugins.Dispose();
         if (hwnd != 0) Win.Notify(hwnd, 2);
         Win.UnregisterHotKey(hwnd, hotId);
@@ -272,7 +275,7 @@ internal partial class Flyout : Window
     {
         if (status == null) return;
         var time = api.Data.Updated;
-        string text = completing.Count > 0 ? "正在完成…" : busy ? "正在同步…" : alert != "" ? alert : !hotOk ? "快捷键被占用，请在设置中更换" :
+        string text = completing.Count > 0 ? "正在完成…" : busy ? (busyText != "" ? busyText : "正在同步…") : alert != "" ? alert : !hotOk ? "快捷键被占用，请在设置中更换" :
             api.CacheFailed ? "已同步，未能写入本地缓存" : info != "" ? info : time == default ? "" : $"上次同步  {time.ToLocalTime():HH:mm}";
         status.Text = text;
         status.ToolTip = text;
@@ -280,11 +283,11 @@ internal partial class Flyout : Window
         if (refresh != null) refresh.IsEnabled = !busy && completing.Count == 0;
     }
 
-    async Task Run(string? command = null, Dictionary<string, object?>? args = null, string? add = null)
+    async Task Run(string? command = null, Dictionary<string, object?>? args = null, string? add = null, bool manualRefresh = false)
     {
         if (!api.Connected) return;
         if (completing.Count > 0 && add == null && command == null) return;
-        if (writing || busy && (pending || (command == null && add == null))) return;
+        if (writing || busy && (pending || (command == null && add == null && !manualRefresh))) return;
         var currentApi = api;
         Entry? original = null;
         if (args?["id"] is string key) api.Data.Items.TryGetValue(key, out original);
@@ -298,10 +301,22 @@ internal partial class Flyout : Window
         var before = rows;
         var beforeCount = noDate.Count;
         var initialPage = page;
-        writing = command != null || add != null; busy = true; lastTry = DateTime.UtcNow; info = alert = ""; Status();
+        writing = command != null || add != null; busy = true; busyText = ""; lastTry = DateTime.UtcNow; info = alert = ""; Status();
         string? added = null;
+        PluginRefreshSummary? pluginRefresh = null;
         try
         {
+            if (manualRefresh && command == null && add == null)
+            {
+                bool pluginPhase = true;
+                try
+                {
+                    pluginRefresh = await plugins.RefreshAllAsync(text =>
+                        Dispatcher.InvokeAsync(() => { if (busy && pluginPhase) { busyText = text; Status(); } }), lifetime.Token);
+                }
+                finally { pluginPhase = false; }
+                busyText = ""; Status();
+            }
             if (add != null)
             {
                 added = await api.Add(add);
@@ -321,7 +336,13 @@ internal partial class Flyout : Window
             else if (command == "item_close") info = "已完成任务";
             else if (command == "item_update") info = "已保存修改";
             if (fixedDates > 0) info = $"已补全 {fixedDates} 项日期";
-            if (IsVisible && !closing && ((page == Page.Home && completing.Count == 0 && (!before.SequenceEqual(rows) || beforeCount != noDate.Count || add != null)) ||
+            if (pluginRefresh != null)
+            {
+                if (!string.IsNullOrEmpty(pluginRefresh.Warning) && alert == "") alert = pluginRefresh.Warning;
+                else if (info == "" && !string.IsNullOrEmpty(pluginRefresh.Info)) info = pluginRefresh.Info;
+            }
+            bool pluginUpdated = pluginRefresh != null && pluginRefresh.Triggered > 0;
+            if (IsVisible && !closing && ((page == Page.Home && completing.Count == 0 && (!before.SequenceEqual(rows) || beforeCount != noDate.Count || add != null || pluginUpdated)) ||
                 (page == Page.Edit && initialPage == page && command == "item_update" && editId == original?.Id))) Home(page == Page.Home);
         }
         catch (Exception e)
@@ -333,6 +354,6 @@ internal partial class Flyout : Window
                 alert = add != null ? "添加未确认，请先刷新核对" : "修改未确认，请先刷新核对";
             }
         }
-        finally { busy = writing = false; gate.Release(); Status(); }
+        finally { busy = writing = false; busyText = ""; gate.Release(); Status(); }
     }
 }

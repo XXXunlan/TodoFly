@@ -131,7 +131,7 @@ internal partial class Flyout
         int caret = typing ? ((TextBox)Keyboard.FocusedElement!).CaretIndex : 0;
         var bar = Begin(Page.Home, DateTime.Today.ToString("M月d日", Zh));
         PlaceIn(bar, Symbol("\uE713", "设置", Settings), Dock.Right);
-        refresh = Symbol("\uE72C", "刷新  F5", () => _ = Run());
+        refresh = Symbol("\uE72C", "刷新  F5", () => _ = Run(manualRefresh: true));
         PlaceIn(bar, refresh, Dock.Right);
         if (api.Connected) PlaceIn(bar, UndatedButton(), Dock.Right);
         bar.Children.Add(new Border());

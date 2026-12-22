@@ -28,6 +28,12 @@ public sealed record TaskDecoration(
     TaskAction? RowAction = null,
     TaskAction? DetailAction = null);
 
+/// <summary>Outcome reported by a plugin when invoked during a manual refresh.</summary>
+public sealed record PluginRefreshResult(
+    bool Triggered,
+    bool Succeeded = true,
+    string? Message = null);
+
 /// <summary>Host services provided to a mounted TodoFly plugin.</summary>
 public interface IPluginHost
 {
@@ -55,6 +61,16 @@ public interface ITodoFlyPlugin : IDisposable
 
     /// <summary>Optional concise status message shown in Settings.</summary>
     string? StatusText => null;
+
+    /// <summary>Optional short status text displayed in TodoFly while RefreshAsync runs.</summary>
+    string? RefreshingStatusText => null;
+
+    /// <summary>
+    /// Optional async hook invoked when the user triggers a manual refresh (↻ button or F5) in TodoFly.
+    /// Runs before TodoFly pulls tasks from Todoist so freshly synced items appear immediately.
+    /// </summary>
+    Task<PluginRefreshResult?> RefreshAsync(CancellationToken cancellationToken)
+        => Task.FromResult<PluginRefreshResult?>(null);
 
     /// <summary>Returns decoration for a matching task, or null to keep the default TodoFly UI.</summary>
     TaskDecoration? Decorate(TodoFlyTask task);

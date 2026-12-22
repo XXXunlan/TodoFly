@@ -513,6 +513,60 @@ internal static partial class Tests
                 SavePng("plugin-dark");
                 Check(Find<Button>(f).Count(b => (AutomationProperties.GetName(b) ?? "").StartsWith("去提交：")) == 3, "re-enabling plugin & saving general settings preserves enabled state");
 
+                // Click manual Refresh button (刷新  F5) -> triggers THU-Homework bridge BEFORE Todoist Pull, new homework appears immediately!
+                if (usingThu)
+                {
+                    var uiPipe = "TodoFly.UI.ThuBridge." + Guid.NewGuid().ToString("N");
+                    var prevPipe = Environment.GetEnvironmentVariable("THU_HOMEWORK_BRIDGE_PIPE");
+                    Environment.SetEnvironmentVariable("THU_HOMEWORK_BRIDGE_PIPE", uiPipe);
+                    try
+                    {
+                        bool bridgeCalled = false;
+                        using var server = new System.IO.Pipes.NamedPipeServerStream(uiPipe, System.IO.Pipes.PipeDirection.InOut, 1, System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
+                        var bridgeTask = Task.Run(async () =>
+                        {
+                            await server.WaitForConnectionAsync();
+                            using var sr = new StreamReader(server, new UTF8Encoding(false), false, 1024, leaveOpen: true);
+                            using var sw = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
+                            var reqLine = await sr.ReadLineAsync();
+                            bridgeCalled = reqLine != null && reqLine.Contains("\"action\":\"refresh\"");
+                            await Task.Delay(120);
+                            await sw.WriteLineAsync("""{"ok":true,"synced":true,"items":4,"error":null}""");
+                        });
+
+                        fake.Responses.Enqueue(() =>
+                        {
+                            var json = JsonSerializer.Serialize(new
+                            {
+                                sync_token = "after-bridge-refresh",
+                                items = new[]
+                                {
+                                    new
+                                    {
+                                        id = "hw_new",
+                                        project_id = "a",
+                                        content = "微积分｜新发布作业",
+                                        priority = 2,
+                                        description = "来源：雨课堂\n截止（北京时间）：2026-12-23 23:59\n同步标识：yk:10001:新发布作业",
+                                        due = new { date = DateTime.Today.AddDays(1).ToString("yyyy-MM-dd") + "T23:59:00" }
+                                    }
+                                }
+                            });
+                            return new(System.Net.HttpStatusCode.OK) { Content = new StringContent(json) };
+                        });
+
+                        Click("刷新  F5");
+                        await Task.Delay(700);
+                        await bridgeTask;
+                        Check(bridgeCalled, "clicking TodoFly refresh triggers THU-Homework bridge");
+                        Check(Find<Button>(f).Any(b => AutomationProperties.GetName(b) == "去提交：微积分｜新发布作业"), "newly synced homework renders immediately after unified refresh");
+                    }
+                    finally
+                    {
+                        Environment.SetEnvironmentVariable("THU_HOMEWORK_BRIDGE_PIPE", prevPipe);
+                    }
+                }
+
                 code = 0;
             }
             catch (Exception e) { Console.WriteLine(e); }

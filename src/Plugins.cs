@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using System.Threading;
 using TodoFly.Plugins;
 
 namespace TodoFly;
@@ -28,6 +29,12 @@ internal sealed record ResolvedDecoration(
     bool HidePriority,
     TaskAction? RowAction,
     IReadOnlyList<TaskAction> DetailActions);
+
+internal sealed record PluginRefreshSummary(
+    int Triggered,
+    int Failed,
+    string? Info,
+    string? Warning);
 
 internal sealed partial class PluginManager : IDisposable
 {
@@ -211,6 +218,71 @@ internal sealed partial class PluginManager : IDisposable
             }
             catch (Exception ex) { slot.Error = ShortError(ex); }
         }
+    }
+
+    public async Task<PluginRefreshSummary> RefreshAllAsync(Action<string>? onStatus, CancellationToken cancellationToken)
+    {
+        var active = slots.Values
+            .Where(s => s.State == PluginState.Active && s.Instance != null)
+            .OrderBy(s => s.Manifest.Id, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (active.Length == 0) return new(0, 0, null, null);
+
+        int triggered = 0, failed = 0;
+        string? info = null, warning = null;
+
+        foreach (var slot in active)
+        {
+            var instance = slot.Instance;
+            if (instance == null || slot.State != PluginState.Active) continue;
+            try
+            {
+                using var perPluginCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                perPluginCts.CancelAfter(TimeSpan.FromSeconds(50));
+
+                string? statusLabel = null;
+                try { statusLabel = CleanText(instance.RefreshingStatusText, 64); } catch { }
+
+                var task = instance.RefreshAsync(perPluginCts.Token);
+                if (!task.IsCompleted)
+                    onStatus?.Invoke(statusLabel ?? $"正在刷新 {slot.Manifest.Name}…");
+
+                var result = await task.ConfigureAwait(false);
+                try { instance.Reload(); } catch { }
+
+                if (result == null) continue;
+                var msg = CleanText(result.Message, 80);
+                if (result.Triggered)
+                {
+                    triggered++;
+                    if (result.Succeeded) info ??= msg;
+                    else { failed++; warning ??= msg ?? $"{slot.Manifest.Name} 刷新失败"; }
+                }
+                else if (msg != null)
+                {
+                    info ??= msg;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (OperationCanceledException)
+            {
+                triggered++;
+                failed++;
+                warning ??= $"{slot.Manifest.Name} 刷新超时";
+            }
+            catch (Exception ex)
+            {
+                triggered++;
+                failed++;
+                slot.Error = ShortError(ex);
+                warning ??= $"{slot.Manifest.Name} 刷新异常";
+            }
+        }
+
+        return new(triggered, failed, info, warning);
     }
 
     public bool SetEnabled(string id, bool enabled)

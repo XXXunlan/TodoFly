@@ -1,7 +1,9 @@
 using System.IO;
+using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using TodoFly;
 
 internal static partial class Tests
@@ -69,9 +71,29 @@ internal static partial class Tests
             Check(mgr.List().Single().State == PluginState.Disabled, "disabled state reported");
             Check(mgr.Decorate(hwP3) == null, "disabled plugin immediately stops decorating tasks");
 
-            // Re-enable immediately mounts again
+            // Disabled plugin is skipped during manual refresh
+            var modeFile = Path.Combine(stateDir, "refresh-mode.txt");
+            var logFile = Path.Combine(stateDir, "refresh.log");
+            File.WriteAllText(modeFile, "ok");
+            var skippedRefresh = mgr.RefreshAllAsync(null, CancellationToken.None).GetAwaiter().GetResult();
+            Check(skippedRefresh.Triggered == 0 && !File.Exists(logFile), "disabled plugin is not triggered on refresh");
+
+            // Re-enable immediately mounts again and participates in RefreshAllAsync
             Check(mgr.SetEnabled("sample-adapter", true), "re-enable plugin");
             Check(mgr.Decorate(hwP3)?.RowAction?.Label == "去提交", "re-enabled plugin resumes decorating");
+
+            var statusSeen = new List<string>();
+            var okRefresh = mgr.RefreshAllAsync(s => statusSeen.Add(s), CancellationToken.None).GetAwaiter().GetResult();
+            Check(okRefresh.Triggered == 1 && okRefresh.Failed == 0 && okRefresh.Info == "已刷新示例插件" && statusSeen.Contains("正在刷新示例插件…"), "active plugin refresh succeeds and reports busy status");
+
+            File.WriteAllText(modeFile, "fail");
+            var failRefresh = mgr.RefreshAllAsync(null, CancellationToken.None).GetAwaiter().GetResult();
+            Check(failRefresh.Triggered == 1 && failRefresh.Failed == 1 && failRefresh.Warning == "示例刷新失败", "plugin refresh failure reported cleanly");
+
+            File.WriteAllText(modeFile, "throw");
+            var throwRefresh = mgr.RefreshAllAsync(null, CancellationToken.None).GetAwaiter().GetResult();
+            Check(throwRefresh.Triggered == 1 && throwRefresh.Failed == 1 && throwRefresh.Warning != null, "plugin refresh exception isolated");
+            File.Delete(modeFile);
 
             // Uninstall deletes plugin directory immediately without file lock (memory-stream loaded DLL!)
             var installedDir = Path.Combine(PluginManager.PluginsRoot, "sample-adapter");
@@ -143,6 +165,52 @@ internal static partial class Tests
                 Check(d6?.RowAction?.Url == "https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/tijiao?wlkcid=c_algo&xszyid=xs_9001", "THU plugin falls back to taskId index when marker edited out");
 
                 Check(mgr.Decorate(manualP3) == null, "THU plugin never touches manual P3 task in 课程作业");
+
+                // Test THU plugin RefreshAsync with offline pipe + live mock Named Pipe bridge!
+                var testPipe = "TodoFly.Test.ThuBridge." + Guid.NewGuid().ToString("N");
+                var prevPipeEnv = Environment.GetEnvironmentVariable("THU_HOMEWORK_BRIDGE_PIPE");
+                Environment.SetEnvironmentVariable("THU_HOMEWORK_BRIDGE_PIPE", testPipe);
+                try
+                {
+                    var offlineRes = mgr.RefreshAllAsync(null, CancellationToken.None).GetAwaiter().GetResult();
+                    Check(offlineRes.Triggered == 0 && offlineRes.Failed == 0 && offlineRes.Info == "未连上 Edge 扩展", "THU plugin refresh degrades cleanly when Edge bridge offline");
+
+                    string? receivedPipeReq = null;
+                    using var pipeServer = new NamedPipeServerStream(testPipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                    var serverTask = Task.Run(async () =>
+                    {
+                        await pipeServer.WaitForConnectionAsync();
+                        using var reader = new StreamReader(pipeServer, new UTF8Encoding(false), false, 1024, leaveOpen: true);
+                        using var writer = new StreamWriter(pipeServer, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
+                        receivedPipeReq = await reader.ReadLineAsync();
+                        // Simulate THU-Homework updating links.dat with newly discovered submitId during refresh!
+                        var updatedLinks = """
+                        {
+                          "version": 1,
+                          "updatedAt": 1766391999000,
+                          "byKey": {
+                            "wl:9002": { "site": "learn", "courseId": "c_econ", "sourceId": "9002", "submitId": "xs_9002_new", "updatedAt": 1766391999000 }
+                          },
+                          "byTaskId": {}
+                        }
+                        """;
+                        File.WriteAllBytes(Path.Combine(thuDir, "links.dat"),
+                            ProtectedData.Protect(Encoding.UTF8.GetBytes(updatedLinks), null, DataProtectionScope.CurrentUser));
+                        await writer.WriteLineAsync("""{"ok":true,"synced":true,"items":1,"error":null}""");
+                    });
+
+                    var liveRes = mgr.RefreshAllAsync(null, CancellationToken.None).GetAwaiter().GetResult();
+                    serverTask.GetAwaiter().GetResult();
+                    Check(receivedPipeReq != null && receivedPipeReq.Contains("\"action\":\"refresh\""), "THU plugin sent refresh command over Named Pipe");
+                    Check(liveRes.Triggered == 1 && liveRes.Failed == 0 && liveRes.Info == "已刷新清华作业", "THU plugin refresh succeeded via bridge");
+                    var refreshedDec = mgr.Decorate(learnList);
+                    Check(refreshedDec?.RowAction?.Url == "https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/tijiao?wlkcid=c_econ&xszyid=xs_9002_new", "THU plugin reloaded fresh links.dat immediately after refresh");
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable("THU_HOMEWORK_BRIDGE_PIPE", prevPipeEnv);
+                }
+
                 Check(mgr.Uninstall("thu-homework"), "THU plugin uninstalls cleanly");
             }
         }

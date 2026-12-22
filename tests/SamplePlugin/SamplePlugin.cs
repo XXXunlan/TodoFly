@@ -10,11 +10,26 @@ public sealed class SampleAdapter : ITodoFlyPlugin
     string? secretBanner;
 
     public string? StatusText => secretBanner ?? $"已重载 {reloads} 次";
+    public string? RefreshingStatusText => "正在刷新示例插件…";
 
     public void Initialize(IPluginHost pluginHost)
     {
         host = pluginHost;
         Reload();
+    }
+
+    public async Task<PluginRefreshResult?> RefreshAsync(CancellationToken cancellationToken)
+    {
+        if (host == null) return null;
+        var modeFile = Path.Combine(host.LocalAppDataDirectory, "SamplePlugin", "refresh-mode.txt");
+        if (!File.Exists(modeFile)) return null;
+        var mode = (await File.ReadAllTextAsync(modeFile, cancellationToken)).Trim();
+        await File.AppendAllTextAsync(Path.Combine(host.LocalAppDataDirectory, "SamplePlugin", "refresh.log"), mode + "\n", cancellationToken);
+        if (mode == "throw") throw new InvalidOperationException("refresh boom");
+        if (mode == "fail") return new PluginRefreshResult(true, false, "示例刷新失败");
+        if (mode == "offline") return new PluginRefreshResult(false, true, "未连接示例服务");
+        await Task.Delay(25, cancellationToken);
+        return new PluginRefreshResult(true, true, "已刷新示例插件");
     }
 
     public void Reload()
