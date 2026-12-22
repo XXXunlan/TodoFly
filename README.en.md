@@ -29,7 +29,7 @@ Local date detection is on by default. On sync it can write dates to existing un
 | Click a title | Open details, change the date, local time or priority, or open the task in Todoist. |
 | Type in the bottom field and press Enter | Quick Add using the language configured in Todoist. Try “Read chapter 3 tomorrow at 9am p2”. |
 | Press F5 | Sync now. |
-| Right-click the tray icon | Open settings. 常规 covers appearance, sync, shortcuts and startup. 任务 controls filters and date detection. 账户 contains account actions, updates and exit. Click 保存设置 to save. |
+| Right-click the tray icon | Open settings. 常规 covers appearance, sync, shortcuts and startup. 任务 controls filters and date detection. 插件 manages mounted plugins. 账户 contains account actions, updates and exit. Click 保存设置 to save. |
 
 The default view covers overdue items, today, tomorrow and the rest of the next seven days. Timed tasks become overdue when their time passes. All-day tasks become overdue the next day. The app uses the scheduled date first and the deadline as a fallback. Editing the date changes the schedule only.
 
@@ -51,6 +51,15 @@ Type `Reading group 12.17 20:00` to preview the detected time. Todoist Quick Add
 - Chinese relative phrases such as 明天 and 下周一 are anchored to the local creation date and only used for recently created tasks, up to two calendar days old. The parser skips multiple dates, common prices, versions, URLs and invalid dates. Bare numbers like `12.17` are interpreted as dates and can be ambiguous.
 - Each sync fills up to ten dates. Once TodoFly has observed a date, clearing it suppresses re-detection for the same title while the local cache is retained.
 - To turn off local detection, open 设置 › 任务, disable 自动补全日期 and save. No third-party language model receives your tasks.
+
+## Plugins
+
+TodoFly supports dynamically mounted plugins under `%LOCALAPPDATA%\TodoFly\plugins\<plugin-id>\`. Plugins only customize the local PC UI and never modify cloud tasks or add clutter to Todoist descriptions.
+
+- **Install & uninstall**: Open 设置 › 插件 and choose 加载插件 (选择 plugin.json)…, or place a folder containing `plugin.json` and its `.dll` entry into the plugins directory. Click 卸载 on a plugin card to unload and delete it cleanly.
+- **Instant toggle**: Turning a plugin off hides its row and detail action buttons and restores the default priority indicator immediately without restarting TodoFly.
+- **Isolation & safety**: Plugins load from memory into a collectible `AssemblyLoadContext` (never locking files on disk), runtime errors are isolated per plugin, and action links are restricted to `https://` URLs.
+- **SDK**: Plugin contracts live in `sdk/TodoFly.Plugins` (installed alongside TodoFly at `%LOCALAPPDATA%\Programs\TodoFly\sdk\TodoFly.Plugins.dll`). Implement `ITodoFlyPlugin` to decorate matching tasks.
 
 <details>
 <summary>Undated tasks, date preview and settings</summary>

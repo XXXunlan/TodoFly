@@ -41,9 +41,10 @@ internal static partial class Tests
             }
             if (args.Contains("--icon")) return ExportIcon();
             if (args.Contains("--shell")) return Shell();
+            if (args.Contains("--ui-plugins")) return PluginUI();
             if (args.Contains("--ui")) return UI();
             if (args.Contains("--live")) Live(args.Contains("--write")).GetAwaiter().GetResult();
-            else { Offline().GetAwaiter().GetResult(); Dates().GetAwaiter().GetResult(); }
+            else { Offline().GetAwaiter().GetResult(); Dates().GetAwaiter().GetResult(); Plugins(); }
             Console.WriteLine("Passed " + passed);
             return 0;
         }

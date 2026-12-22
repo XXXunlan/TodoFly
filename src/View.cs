@@ -349,9 +349,80 @@ internal partial class Flyout
     }
 
     static readonly Brush[] Petals = [Ink("E6A241"), Ink("48AC8A"), Ink("EC7464"), Ink("A59BDC")];
+    string AccentHex(TodoFly.Plugins.TaskAction action)
+        => dark ? (action.AccentDark ?? "82B4FF") : (action.AccentLight ?? "1D63D5");
+
+    FrameworkElement RowActionButton(TodoFly.Plugins.TaskAction action, string taskTitle)
+    {
+        var hex = AccentHex(action);
+        var fg = Ink(hex);
+        var inner = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        inner.Children.Add(Label(action.Label, 12, fg, true));
+        var arrow = Glyph("\uE8A7", 10.5, fg);
+        arrow.Margin = new(4, 1, 0, 0);
+        inner.Children.Add(arrow);
+
+        var button = Tap(inner, action.Tooltip ?? action.Label, () => OpenLink(action.Url), 0, 26);
+        button.Padding = new(9, 0, 8, 0);
+        button.Background = Ink((dark ? "24" : "14") + hex);
+        button.Resources["HoverFill"] = Ink((dark ? "30" : "20") + hex);
+        AutomationProperties.SetName(button, $"{action.Label}：{taskTitle}");
+        button.ToolTip = action.Tooltip ?? action.Label;
+
+        return new Border
+        {
+            CornerRadius = new(6),
+            BorderBrush = Ink((dark ? "4A" : "3A") + hex),
+            BorderThickness = new(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new(2, 0, 10, 0),
+            Child = button
+        };
+    }
+
+    FrameworkElement DetailActionButton(TodoFly.Plugins.TaskAction action)
+    {
+        var hex = AccentHex(action);
+        var fg = Ink(hex);
+        var dock = new DockPanel { Margin = new(12, 0, 12, 0) };
+        var icon = Glyph("\uE8A7", 15, fg);
+        icon.Margin = new(0, 0, 10, 0);
+        PlaceIn(dock, icon, Dock.Left);
+        var chevron = Glyph("\uE72A", 12, fg);
+        chevron.Margin = new(8, 0, 0, 0);
+        PlaceIn(dock, chevron, Dock.Right);
+        if (!string.IsNullOrEmpty(action.Subtitle))
+        {
+            var subLabel = Label(action.Subtitle, 12, sub);
+            subLabel.Margin = new(8, 0, 0, 0);
+            PlaceIn(dock, subLabel, Dock.Right);
+        }
+        dock.Children.Add(Label(action.Label, 14, fg, true));
+
+        var button = Tap(dock, action.Tooltip ?? action.Label, () => OpenLink(action.Url), 0, 40);
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        button.Background = Ink((dark ? "24" : "12") + hex);
+        button.Resources["HoverFill"] = Ink((dark ? "2E" : "1C") + hex);
+        AutomationProperties.SetName(button, action.Label);
+        button.ToolTip = action.Tooltip ?? action.Label;
+
+        return new Border
+        {
+            CornerRadius = new(8),
+            BorderBrush = Ink((dark ? "4A" : "38") + hex),
+            BorderThickness = new(1),
+            Margin = new(0, 2, 0, 8),
+            Child = button
+        };
+    }
+
     UIElement TaskRow(Row r, StackPanel group, bool divider)
     {
         var item = r.Item;
+        var decoration = plugins.Decorate(r);
+        var hidePriority = decoration?.HidePriority == true;
+        var rowAction = decoration?.RowAction;
         var color = Priority(item.Priority);
         var shell = new Grid();
         var tileBackground = new Grid { Margin = new(3, 2, 3, 2) };
@@ -366,7 +437,7 @@ internal partial class Flyout
         tileBackground.Children.Add(dock);
         var check = new Mark(color, finish, tint, Petals)
         { Width = 40, Height = 44, SnapsToDevicePixels = false, UseLayoutRounding = false };
-        var body = new StackPanel { Margin = new(1, 5, 10, 5) };
+        var body = new StackPanel { Margin = new(1, 5, rowAction != null ? 6 : 10, 5) };
         var title = Label(item.Title.Replace("\n", " "), 14);
         title.ToolTip = item.Title;
         var stroke = new Border
@@ -391,25 +462,29 @@ internal partial class Flyout
         }
         var spacer = new Border { Background = line, Width = 1, Height = 10, Margin = new(9, 1, 9, 0) };
         if (r.Group != 4) PlaceIn(meta, spacer, Dock.Left);
-        var priority = item.Priority == 1 ? sub : color;
-        var flag = new System.Windows.Shapes.Path
+        if (!hidePriority)
         {
-            Stroke = priority,
-            StrokeThickness = 1.05,
-            Fill = item.Priority == 1 ? null : priority,
-            StrokeLineJoin = PenLineJoin.Round,
-            Width = 12,
-            Height = 12,
-            VerticalAlignment = VerticalAlignment.Center,
-            Data = Geometry.Parse("M1.5,11 V1.5 Q3.8,0.5 6,1.5 T10.5,1.5 V7 Q8.3,8 6,7 T1.5,7"),
-            SnapsToDevicePixels = false
-        };
-        flag.Margin = new(4, 1, 4, 0);
-        PlaceIn(meta, Label("P" + (5 - item.Priority), 11.5, priority), Dock.Right);
-        PlaceIn(meta, flag, Dock.Right);
+            var priority = item.Priority == 1 ? sub : color;
+            var flag = new System.Windows.Shapes.Path
+            {
+                Stroke = priority,
+                StrokeThickness = 1.05,
+                Fill = item.Priority == 1 ? null : priority,
+                StrokeLineJoin = PenLineJoin.Round,
+                Width = 12,
+                Height = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+                Data = Geometry.Parse("M1.5,11 V1.5 Q3.8,0.5 6,1.5 T10.5,1.5 V7 Q8.3,8 6,7 T1.5,7"),
+                SnapsToDevicePixels = false
+            };
+            flag.Margin = new(4, 1, 4, 0);
+            PlaceIn(meta, Label("P" + (5 - item.Priority), 11.5, priority), Dock.Right);
+            PlaceIn(meta, flag, Dock.Right);
+        }
         meta.Children.Add(Label(r.Project, 12, sub)); body.Children.Add(meta);
 
-        var tile = new Tile(shell, check, body, stroke, wash, group);
+        FrameworkElement? rowActionHost = rowAction != null ? RowActionButton(rowAction, item.Title) : null;
+        var tile = new Tile(shell, check, body, stroke, wash, group, rowActionHost);
         var done = Tap(check, "完成任务", () => _ = Complete(r, tile), 40, 45);
         var open = Tap(body, "", () => Edit(r), 0, 0);
         dock.Resources["HoverFill"] = Brushes.Transparent;
@@ -421,6 +496,7 @@ internal partial class Flyout
         }
         dock.MouseEnter += (_, _) => Light(1); dock.MouseLeave += (_, _) => Light(0);
         PlaceIn(dock, done, Dock.Left);
+        if (rowActionHost != null) PlaceIn(dock, rowActionHost, Dock.Right);
         open.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         AutomationProperties.SetName(open, item.Title);
         dock.Children.Add(open);

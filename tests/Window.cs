@@ -318,4 +318,214 @@ internal static partial class Tests
         });
         app.Run(); return code;
     }
+
+    static int PluginUI()
+    {
+        string folder = Path.GetFullPath("artifacts");
+        Directory.CreateDirectory(folder);
+        var savedVault = Vault.Home;
+        var savedLocal = PluginManager.LocalAppDataOverride;
+        var sandbox = Path.Combine(folder, "mock-plugins-" + Guid.NewGuid().ToString("N"));
+        Vault.Home = Path.Combine(sandbox, "TodoFly");
+        PluginManager.LocalAppDataOverride = Path.Combine(sandbox, "Local");
+
+        string secret = Guid.NewGuid().ToString();
+        Vault.Save("account.dat", Encoding.UTF8.GetBytes(secret));
+
+        var thuManifest = Path.GetFullPath(Path.Combine("..", "THU-Homework", "output", "build", "plugin", "thu-homework", "plugin.json"));
+        bool usingThu = File.Exists(thuManifest);
+        string manifestToLoad = usingThu ? thuManifest : SamplePluginManifest();
+        string expectedPluginName = usingThu ? "清华作业适配" : "示例课程适配";
+
+        if (usingThu)
+        {
+            var thuDir = Path.Combine(PluginManager.LocalAppDataOverride, "THU-Homework");
+            Directory.CreateDirectory(thuDir);
+            var linksJson = """
+            {
+              "version": 1,
+              "updatedAt": 1766391360000,
+              "byKey": {
+                "wl:7001": { "site": "learn", "courseId": "c_cs101", "sourceId": "7001", "submitId": "xs_7001", "updatedAt": 1766391360000 },
+                "wl:7002": { "site": "learn", "courseId": "c_econ", "sourceId": "7002", "submitId": "xs_7002", "updatedAt": 1766391360000 },
+                "yk:10001:每日一题": { "site": "rain", "courseId": "10001", "sourceId": "20001", "submitId": "20001", "updatedAt": 1766391360000 }
+              },
+              "byTaskId": {}
+            }
+            """;
+            File.WriteAllBytes(Path.Combine(thuDir, "links.dat"),
+                System.Security.Cryptography.ProtectedData.Protect(Encoding.UTF8.GetBytes(linksJson), null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+        }
+
+        var demo = new Snapshot
+        {
+            Owner = Vault.Key(secret),
+            Cursor = "demo-plugins",
+            Updated = DateTime.UtcNow,
+            Projects = new() { { "a", "课程作业" }, { "b", "个人" } }
+        };
+        string marker1 = usingThu ? "来源：网络学堂\n截止（北京时间）：2026-12-22 23:59\n同步标识：wl:7001" : "同步标识：sample:7001";
+        string marker2 = usingThu ? "来源：雨课堂\n截止（北京时间）：2026-12-23 23:59\n同步标识：yk:10001:每日一题" : "同步标识：sample:7002";
+        string marker3 = usingThu ? "来源：网络学堂\n截止（北京时间）：2026-12-21 23:59\n同步标识：wl:7002" : "同步标识：sample:7003";
+
+        demo.Items.Add("hw1", new Entry("hw1", "数据结构｜第三次上机实验报告", "a", 2, DateTime.Today.ToString("yyyy-MM-dd") + "T23:59:00", marker1));
+        demo.Items.Add("hw2", new Entry("hw2", "线性代数｜每日一题", "a", 2, DateTime.Today.AddDays(1).ToString("yyyy-MM-dd") + "T23:59:00", marker2));
+        demo.Items.Add("hw3", new Entry("hw3", "经济学原理｜期末论文提纲", "a", 4, DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd") + "T23:59:00", marker3));
+        demo.Items.Add("m1", new Entry("m1", "整理本周课堂笔记", "a", 2, DateTime.Today.ToString("yyyy-MM-dd") + "T20:00:00", "手动记录的 P3 任务，不应有提交按钮"));
+        demo.Items.Add("m2", new Entry("m2", "归还图书馆借书", "b", 1, DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"), ""));
+        Vault.Save("cache.dat", JsonSerializer.SerializeToUtf8Bytes(demo));
+        new Prefs(Interval: 0, Theme: 1, Hotkey: "").Save();
+
+        using (var boot = new PluginManager())
+            boot.InstallFromManifest(manifestToLoad, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var f = new Flyout();
+        int code = 1;
+        var openedUrls = new List<string>();
+        f.OpenUrl = url => openedUrls.Add(url);
+        app.MainWindow = f;
+
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var fake = new Fake();
+        var api = new Sync(secret, new HttpClient(fake) { BaseAddress = Web.Client.BaseAddress });
+        typeof(Flyout).GetField("api", flags)!.SetValue(f, api);
+        new WindowInteropHelper(f).EnsureHandle();
+        typeof(Flyout).GetField("lastTry", flags)!.SetValue(f, DateTime.UtcNow);
+        typeof(Flyout).GetMethod("Recount", flags)!.Invoke(f, null);
+
+        void Click(string name)
+        {
+            var b = Find<Button>(f).First(x => AutomationProperties.GetName(x) == name);
+            b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        RenderTargetBitmap Capture()
+        {
+            var width = (int)Math.Round(f.ActualWidth * 1.5);
+            var height = (int)Math.Round(f.ActualHeight * 1.5);
+            var output = new RenderTargetBitmap(width, height, 144, 144, PixelFormats.Pbgra32);
+            var layer = new DrawingVisual();
+            using (var dc = layer.RenderOpen())
+            {
+                var rect = new Rect(0, 0, width / 1.5, height / 1.5);
+                dc.PushClip(new RectangleGeometry(rect, 9, 9));
+                dc.DrawRectangle(Prefs.Load().Theme == 2 ? Brushes.Black : Brushes.WhiteSmoke, null, rect);
+                dc.DrawRectangle(new VisualBrush((Visual)f.Content), null, rect);
+                dc.Pop();
+            }
+            output.Render(layer);
+            output.Freeze();
+            return output;
+        }
+        void SavePng(string name)
+        {
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(Capture()));
+            using var stream = File.Create(Path.Combine(folder, name + ".png"));
+            png.Save(stream);
+        }
+
+        app.Dispatcher.InvokeAsync(async () =>
+        {
+            try
+            {
+                var screen = Win.Display(new(0, 0)).Item1.Work;
+                f.Reveal(at: new Win.Pt(screen.Center.X, screen.Bottom));
+                await Task.Delay(450);
+                SavePng("plugin-light");
+
+                // Verify row action buttons appear ONLY for homework items, never manual items!
+                var submitButtons = Find<Button>(f).Where(b => (AutomationProperties.GetName(b) ?? "").StartsWith("去提交：")).ToList();
+                Check(submitButtons.Count == 3, "exactly 3 submit buttons on homework rows (none on manual tasks)");
+                Check(!Find<Button>(f).Any(b => (AutomationProperties.GetName(b) ?? "").Contains("整理本周课堂笔记") && (AutomationProperties.GetName(b) ?? "").StartsWith("去提交：")),
+                    "manual P3 task has no submit button");
+
+                // Verify P3 label is hidden on homework P3 rows, still shown on manual P3 task, and P1 still shown on escalated homework!
+                var p3Labels = Find<TextBlock>(f).Where(t => t.Text == "P3").ToList();
+                Check(p3Labels.Count == 1, "only manual P3 task shows P3 badge; homework P3 badges hidden");
+                Check(Find<TextBlock>(f).Any(t => t.Text == "P1"), "escalated homework keeps P1 badge");
+
+                // Click independent quick submit button -> opens direct Learn submit URL without leaving Home!
+                Click("去提交：数据结构｜第三次上机实验报告");
+                Click("去提交：线性代数｜每日一题");
+                await Task.Delay(120);
+                if (usingThu)
+                {
+                    Check(openedUrls[0] == "https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/tijiao?wlkcid=c_cs101&xszyid=xs_7001", "row quick jump opens Learn tijiao URL");
+                    Check(openedUrls[1] == "https://pro.yuketang.cn/ai-workspace/lms-graph/10001/exercise/20001?is_chapter=1", "row quick jump opens Rain exercise URL");
+                }
+                else
+                {
+                    Check(openedUrls[0] == "https://example.edu.cn/submit/7001", "sample row quick jump opens URL");
+                }
+                // Still on Home page (quick add box still present)
+                Check(Find<TextBox>(f).Any(x => AutomationProperties.GetName(x) == "快速添加"), "quick jump keeps home list open");
+
+                // Open detail view for Learn homework -> prominent detail jump button
+                Click("数据结构｜第三次上机实验报告");
+                await Task.Delay(400);
+                SavePng("plugin-detail");
+                var detailLabel = usingThu ? "前往网络学堂提交" : "前往示例平台提交";
+                Click(detailLabel);
+                await Task.Delay(100);
+                Check(openedUrls.Count == 3 && openedUrls[2] == openedUrls[0], "detail jump button opens same homework URL");
+
+                // Open detail view for manual task -> NO plugin jump button
+                Click("返回"); await Task.Delay(350);
+                Click("整理本周课堂笔记"); await Task.Delay(350);
+                Check(!Find<Button>(f).Any(b => AutomationProperties.GetName(b) == detailLabel), "manual task detail has no plugin button");
+
+                // Open Settings -> Plugins tab -> capture screenshot & toggle OFF!
+                Click("返回"); await Task.Delay(350);
+                Click("设置"); await Task.Delay(350);
+                Click("插件"); await Task.Delay(350);
+                SavePng("plugin-settings");
+
+                var toggle = Find<CheckBox>(f).Single(c => AutomationProperties.GetName(c) == $"启用插件：{expectedPluginName}");
+                Check(toggle.IsChecked == true, "plugin switch initially on");
+                toggle.IsChecked = false;
+                toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                await Task.Delay(200);
+                Check(!Prefs.Load().IsPluginEnabled(usingThu ? "thu-homework" : "sample-adapter"), "plugin toggle off persisted immediately");
+
+                // Return home WITHOUT clicking 保存设置 -> buttons IMMEDIATELY hidden and P3 badges restored!
+                Click("返回"); await Task.Delay(400);
+                SavePng("plugin-disabled");
+                Check(!Find<Button>(f).Any(b => (AutomationProperties.GetName(b) ?? "").StartsWith("去提交：")), "disabling plugin immediately hides all row submit buttons");
+                Check(Find<TextBlock>(f).Count(t => t.Text == "P3") == 3, "disabling plugin immediately restores P3 badges on homework tasks");
+
+                // Verify detail view also hides jump button when disabled!
+                Click("数据结构｜第三次上机实验报告"); await Task.Delay(350);
+                Check(!Find<Button>(f).Any(b => AutomationProperties.GetName(b) == detailLabel), "disabling plugin immediately hides detail jump button");
+
+                // Re-enable plugin & switch to Dark theme -> capture plugin-dark.png!
+                Click("返回"); await Task.Delay(350);
+                Click("设置"); await Task.Delay(350);
+                Click("插件"); await Task.Delay(350);
+                var toggleAgain = Find<CheckBox>(f).Single(c => AutomationProperties.GetName(c) == $"启用插件：{expectedPluginName}");
+                toggleAgain.IsChecked = true;
+                toggleAgain.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                await Task.Delay(200);
+                Click("常规"); await Task.Delay(250);
+                Find<ComboBox>(f).ElementAt(1).SelectedIndex = 2; // Dark theme
+                Click("保存设置"); await Task.Delay(450);
+                SavePng("plugin-dark");
+                Check(Find<Button>(f).Count(b => (AutomationProperties.GetName(b) ?? "").StartsWith("去提交：")) == 3, "re-enabling plugin & saving general settings preserves enabled state");
+
+                code = 0;
+            }
+            catch (Exception e) { Console.WriteLine(e); }
+            finally
+            {
+                f.Cleanup();
+                app.Shutdown();
+                Vault.Home = savedVault;
+                PluginManager.LocalAppDataOverride = savedLocal;
+                try { if (Directory.Exists(sandbox)) Directory.Delete(sandbox, true); } catch { }
+            }
+        });
+        app.Run();
+        return code;
+    }
 }

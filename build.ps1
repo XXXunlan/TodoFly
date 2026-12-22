@@ -4,6 +4,11 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $privateSdk = Join-Path $env:LOCALAPPDATA 'TodoFlyBuild\dotnet.exe'
 $dotnet = if (Test-Path $privateSdk) { $privateSdk } else { 'dotnet' }
 $out = Join-Path $root 'artifacts\release'
+& $dotnet build "$root\sdk\TodoFly.Plugins\TodoFly.Plugins.csproj" -c Release
+if ($LASTEXITCODE) { throw 'Plugin SDK build failed' }
+$sdkDll = Join-Path $root 'sdk\TodoFly.Plugins\bin\Release\net10.0\TodoFly.Plugins.dll'
+New-Item -ItemType Directory -Force (Join-Path $out 'sdk') | Out-Null
+Copy-Item $sdkDll (Join-Path $out 'sdk\TodoFly.Plugins.dll') -Force
 & $dotnet publish "$root\src\TodoFly.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o $out
 if ($LASTEXITCODE) { throw 'Publish failed' }
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
@@ -29,7 +34,7 @@ $payload = "$root\artifacts\payload.gz"
 $inputFile = [IO.File]::OpenRead("$out\TodoFly.exe")
 $gzip = [IO.Compression.GZipStream]::new([IO.File]::Create($payload),[IO.Compression.CompressionLevel]::Optimal)
 try { $inputFile.CopyTo($gzip) } finally { $gzip.Dispose(); $inputFile.Dispose() }
-& $csc /nologo /target:winexe /codepage:65001 /optimize+ "/win32icon:$root\src\app.ico" "/resource:$payload,app" "/resource:$root\LICENSE,license" "/resource:$out\ThirdPartyNotices.txt,notices" "/resource:$root\artifacts\Uninstall.exe,remove" "/out:$root\artifacts\TodoFly-Setup.exe" "$root\tools\Setup.cs"
+& $csc /nologo /target:winexe /codepage:65001 /optimize+ "/win32icon:$root\src\app.ico" "/resource:$payload,app" "/resource:$sdkDll,sdk" "/resource:$root\LICENSE,license" "/resource:$out\ThirdPartyNotices.txt,notices" "/resource:$root\artifacts\Uninstall.exe,remove" "/out:$root\artifacts\TodoFly-Setup.exe" "$root\tools\Setup.cs"
 if ($LASTEXITCODE) { throw 'Installer build failed' }
 Copy-Item "$root\README.md","$root\README.en.md","$root\LICENSE" -Destination $out -Force
 Get-FileHash "$out\TodoFly.exe","$root\artifacts\TodoFly-Setup.exe"

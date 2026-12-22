@@ -6,7 +6,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.3.2.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Xunlan")]
 [assembly: AssemblyProduct("TodoFly")]
 class Setup
@@ -58,6 +58,9 @@ class Setup
             File.Delete(Link);File.Delete(App);File.Delete(Uninstall);
             File.Delete(Path.Combine(Root,"ThirdPartyNotices.txt"));
             File.Delete(Path.Combine(Root,"LICENSE.txt"));
+            string sdkDir=Path.Combine(Root,"sdk");
+            File.Delete(Path.Combine(sdkDir,"TodoFly.Plugins.dll"));
+            if(Directory.Exists(sdkDir)&&Directory.GetFileSystemEntries(sdkDir).Length==0)Directory.Delete(sdkDir);
             string data=Path.Combine(Local,"TodoFly");
             foreach(string file in new[]{"account.dat","cache.dat","prefs.dat","undo.dat"})File.Delete(Path.Combine(data,file));
             foreach(string dir in new[]{data,Root})if(Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length==0)Directory.Delete(dir);
@@ -71,6 +74,9 @@ class Setup
             Extract("remove",Uninstall);
             Extract("license",Path.Combine(Root,"LICENSE.txt"));
             Extract("notices",Path.Combine(Root,"ThirdPartyNotices.txt"));
+            string sdkDir=Path.Combine(Root,"sdk");
+            Directory.CreateDirectory(sdkDir);
+            Extract("sdk",Path.Combine(sdkDir,"TodoFly.Plugins.dll"));
             Extract("app",App);
             dynamic sh=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
             dynamic shortcut=sh.CreateShortcut(Link);

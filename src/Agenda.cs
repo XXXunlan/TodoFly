@@ -27,8 +27,23 @@ internal static class TrayCount
 
 internal record Prefs(int Interval = 60, int Theme = 0, int Days = 7, int Sort = 0, int Min = 1,
     string Project = "", bool Undated = false, string Hotkey = "Ctrl+Alt+J", bool Glass = true, bool Count = true,
-    bool AutoDates = true, BadgeScope Scope = BadgeScope.TodayAndOverdue)
+    bool AutoDates = true, BadgeScope Scope = BadgeScope.TodayAndOverdue, string[]? DisabledPlugins = null)
 {
+    public bool IsPluginEnabled(string id)
+        => DisabledPlugins == null || !DisabledPlugins.Contains(id, StringComparer.OrdinalIgnoreCase);
+
+    public HashSet<string> DisabledPluginSet()
+        => new(DisabledPlugins ?? [], StringComparer.OrdinalIgnoreCase);
+
+    public Prefs WithPluginEnabled(string id, bool enabled)
+    {
+        var set = DisabledPluginSet();
+        if (enabled) set.Remove(id);
+        else set.Add(id);
+        var next = set.Count == 0 ? null : set.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+        return this with { DisabledPlugins = next };
+    }
+
     public static Prefs Load()
     {
         try { return JsonSerializer.Deserialize<Prefs>(Vault.Read("prefs.dat")) ?? new(); }

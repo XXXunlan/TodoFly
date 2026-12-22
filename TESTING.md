@@ -1,11 +1,12 @@
-# TodoFly 1.3.2 测试
+# TodoFly 1.4.0 测试
 
 请在 Windows 11 x64 上，从仓库根目录执行。若机器上正在运行 TodoFly，窗口测试仍会使用自己的临时数据目录和模拟 HTTP 响应。
 
 | 命令 | 范围 |
 | --- | --- |
-| `dotnet run --project tests -c Release` | 67 项离线测试，包括五种托盘计数范围、旧设置兼容、标题日期识别、手动清除后的保护、仅写日期、时区、跨日、排序、筛选、DPAPI 缓存、网络异常、限流、命令确认与 72 种坐标组合 |
+| `dotnet run --project tests -c Release` | 100+ 项离线测试，覆盖托盘计数、旧设置兼容、标题日期识别、时区/跨日/排序/筛选、DPAPI 缓存、网络异常、限流、命令确认、72 种坐标组合，以及插件挂载、URL 安全校验、异常隔离、即时启停与无锁卸载 |
 | `dotnet run --project tests -c Release -- --ui` | 创建真实 WPF 窗口和临时托盘图标。用模拟数据测试主题、尺寸、添加、编辑、6 秒撤销、无日期状态记忆、光标位置、日期预览、重复点击、失败恢复、Esc 和焦点切换 |
+| `dotnet run --project tests -c Release -- --ui-plugins` | 在隔离数据目录挂载插件，验证任务行右侧独立提交按钮、隐藏默认 P3 标识、普通手动任务不受影响、详情页跳转按钮、设置页「插件」即时开关与截图渲染 |
 | `dotnet run --project tests -c Release -- --ui --timer` | 在界面测试后额外等待 63 秒，验证后台增量同步 |
 | `dotnet run --project tests -c Release -- --ui --preview` | 将隔离窗口直接渲染为 PNG 序列，保存在 `artifacts/sequence`。窗口截图在 `artifacts` 目录下，不读取桌面像素 |
 | `dotnet run --project tests -c Release -- --icon` | 使用应用内的矢量图案重新生成 `src/app.ico` |

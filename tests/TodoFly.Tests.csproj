@@ -3,6 +3,11 @@
 <OutputType>Exe</OutputType><AssemblyName>TodoFly.Tests</AssemblyName>
 <TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
 <RuntimeIdentifier>win-x64</RuntimeIdentifier><ApplicationManifest>../src/app.manifest</ApplicationManifest>
+<DefaultItemExcludes>$(DefaultItemExcludes);SamplePlugin\**</DefaultItemExcludes>
 </PropertyGroup>
 <ItemGroup><FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" /><ProjectReference Include="../src/TodoFly.csproj"/></ItemGroup>
+<Target Name="BuildSamplePlugin" AfterTargets="Build">
+  <MSBuild Projects="SamplePlugin\SamplePlugin.csproj" Targets="Restore" />
+  <MSBuild Projects="SamplePlugin\SamplePlugin.csproj" Targets="Build" Properties="Configuration=$(Configuration);OutDir=$(TargetDir)sample-plugin\" />
+</Target>
 </Project>

@@ -89,7 +89,7 @@ internal partial class Flyout
     internal void Settings()
     {
         var top = Begin(Page.Settings, "设置");
-        var pages = new[] { new StackPanel(), new StackPanel(), new StackPanel() };
+        var pages = new[] { new StackPanel(), new StackPanel(), new StackPanel(), new StackPanel() };
         var tabs = new Grid { Height = 38, Margin = new(0, 4, 0, 2) };
         var slider = Box(new Border(), card, line, 7);
         var move = new TranslateTransform();
@@ -98,20 +98,20 @@ internal partial class Flyout
         tabs.Children.Add(slider);
         var rail = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
         tabs.Children.Add(rail);
-        var titles = new[] { "常规", "任务", "账户" };
+        var titles = new[] { "常规", "任务", "插件", "账户" };
         var labels = titles.Select(x => Label(x, 13, sub)).ToArray();
         var selected = 0;
         void ShowTab(int index, bool animate)
         {
             int prior = selected;
             selected = index;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < pages.Length; i++)
             {
                 pages[i].Visibility = index == i ? Visibility.Visible : Visibility.Collapsed;
                 labels[i].FontWeight = index == i ? FontWeights.SemiBold : FontWeights.Normal;
                 labels[i].Foreground = index == i ? main : sub;
             }
-            var target = tabs.ActualWidth * index / 3;
+            var target = tabs.ActualWidth * index / pages.Length;
             if (animate && Animate)
             {
                 move.BeginAnimation(TranslateTransform.XProperty, Slide(move.X, target, 240));
@@ -119,12 +119,12 @@ internal partial class Flyout
             }
             else { move.BeginAnimation(TranslateTransform.XProperty, null); move.X = target; }
         }
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < pages.Length; i++)
         {
             int which = i;
             rail.Children.Add(Tap(labels[i], titles[i], () => { if (selected != which) ShowTab(which, true); }, 0, 36));
         }
-        tabs.SizeChanged += (_, _) => { slider.Width = Math.Max(0, tabs.ActualWidth / 3 - 6); ShowTab(selected, false); };
+        tabs.SizeChanged += (_, _) => { slider.Width = Math.Max(0, tabs.ActualWidth / pages.Length - 6); ShowTab(selected, false); };
         list.Children.Add(Box(tabs, Ink(dark ? "32FFFFFF" : "0F161D2B"), null, 9));
         var panes = new Grid { MinHeight = 365 };
         foreach (var pane in pages) panes.Children.Add(pane);
@@ -183,7 +183,165 @@ internal partial class Flyout
         scope.SelectionChanged += (_, _) => UpdateScope();
         UpdateScope();
         var startup = Toggle("登录 Windows 时启动", Win.Startup);
-        pagePane = pages[2]; Caption("Todoist"); StartCard();
+        void RenderPluginsPane(StackPanel pane)
+        {
+            pane.Children.Clear();
+            pagePane = pane;
+            Caption("已挂载插件");
+            StartCard();
+            var installed = plugins.List();
+            if (installed.Count == 0)
+            {
+                var empty = new StackPanel { Margin = new(7, 8, 7, 10) };
+                empty.Children.Add(Label("尚未挂载任何插件", 13.5, main, true));
+                var tip = Label("选择包含 plugin.json 的插件目录即可挂载扩展。插件开关与卸载仅影响本机界面，不会修改云端任务。", 12, sub);
+                tip.TextWrapping = TextWrapping.Wrap;
+                tip.Margin = new(0, 4, 0, 0);
+                empty.Children.Add(tip);
+                fields!.Children.Add(empty);
+            }
+            else
+            {
+                foreach (var p in installed)
+                {
+                    Separator();
+                    var itemBox = new StackPanel { Margin = new(7, 6, 7, 7) };
+                    var enabled = prefs.IsPluginEnabled(p.Manifest.Id);
+                    var sw = new CheckBox
+                    {
+                        IsChecked = enabled,
+                        Foreground = main,
+                        MinHeight = 30,
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        Template = (ControlTemplate)templates["Switch"],
+                        Cursor = Cursors.Hand
+                    };
+                    var head = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                    var glyph = Glyph("\uEA86", 15, sub);
+                    glyph.Margin = new(0, 0, 9, 0);
+                    head.Children.Add(glyph);
+                    head.Children.Add(Label(p.Manifest.Name, 14, main, true));
+                    var ver = Label("v" + p.Manifest.Version, 11.5, sub);
+                    ver.Margin = new(6, 1, 0, 0);
+                    head.Children.Add(ver);
+                    sw.Content = head;
+                    System.Windows.Automation.AutomationProperties.SetName(sw, $"启用插件：{p.Manifest.Name}");
+                    sw.Click += (_, _) =>
+                    {
+                        bool on = sw.IsChecked == true;
+                        var next = prefs.WithPluginEnabled(p.Manifest.Id, on);
+                        try
+                        {
+                            next.Save();
+                            prefs = next;
+                            plugins.SetEnabled(p.Manifest.Id, on);
+                            alert = "";
+                            info = on ? $"已启用插件「{p.Manifest.Name}」" : $"已停用插件「{p.Manifest.Name}」";
+                            RenderPluginsPane(pane);
+                            Status();
+                            Fit();
+                        }
+                        catch
+                        {
+                            sw.IsChecked = !on;
+                            Message("无法保存插件开关状态");
+                        }
+                    };
+                    itemBox.Children.Add(sw);
+                    if (!string.IsNullOrEmpty(p.Manifest.Description))
+                    {
+                        var desc = Label(p.Manifest.Description, 12, sub);
+                        desc.TextWrapping = TextWrapping.Wrap;
+                        desc.Margin = new(24, 2, 0, 0);
+                        itemBox.Children.Add(desc);
+                    }
+                    var metaBar = new DockPanel { Margin = new(24, 5, 0, 0) };
+                    var remove = Tap(Label("卸载", 12, red), $"卸载插件：{p.Manifest.Name}", () =>
+                    {
+                        modal = true;
+                        var res = MessageBox.Show(this, $"卸载插件「{p.Manifest.Name}」？仅移除本机插件文件，不会影响云端任务。", "卸载插件", MessageBoxButton.OKCancel);
+                        modal = false;
+                        if (res != MessageBoxResult.OK) return;
+                        try
+                        {
+                            plugins.Uninstall(p.Manifest.Id);
+                            var next = prefs.WithPluginEnabled(p.Manifest.Id, true);
+                            next.Save();
+                            prefs = next;
+                            alert = "";
+                            info = $"已卸载插件「{p.Manifest.Name}」";
+                            RenderPluginsPane(pane);
+                            Status();
+                            Fit();
+                        }
+                        catch { Message("无法卸载插件，请检查本地权限"); }
+                    }, 42, 24);
+                    PlaceIn(metaBar, remove, Dock.Right);
+                    var (statusText, statusBrush) = p.State switch
+                    {
+                        PluginState.Active => (string.IsNullOrEmpty(p.Status) ? "已启用" : $"已启用 · {p.Status}", Ink(dark ? "7BD4B5" : "188667")),
+                        PluginState.Disabled => ("已停用 · 界面已恢复默认", sub),
+                        _ => ($"加载异常 · {p.Error ?? "请检查插件文件"}", red)
+                    };
+                    var st = Label(statusText, 11.5, statusBrush);
+                    st.TextWrapping = TextWrapping.Wrap;
+                    metaBar.Children.Add(st);
+                    itemBox.Children.Add(metaBar);
+                    fields!.Children.Add(itemBox);
+                }
+            }
+            Caption("插件管理");
+            StartCard();
+            fields!.Children.Add(Tap(Label("加载插件 (选择 plugin.json)…", 13, main), "加载插件", () =>
+            {
+                modal = true;
+                var dialog = new OpenFileDialog
+                {
+                    Title = "选择 TodoFly 插件清单 (plugin.json)",
+                    Filter = "插件清单 (plugin.json)|plugin.json|JSON 文件 (*.json)|*.json",
+                    CheckFileExists = true
+                };
+                bool? ok = dialog.ShowDialog(this);
+                modal = false;
+                if (ok != true) return;
+                try
+                {
+                    var added = plugins.InstallFromManifest(dialog.FileName, prefs.DisabledPluginSet());
+                    if (!prefs.IsPluginEnabled(added.Manifest.Id))
+                    {
+                        var next = prefs.WithPluginEnabled(added.Manifest.Id, true);
+                        next.Save();
+                        prefs = next;
+                        plugins.SetEnabled(added.Manifest.Id, true);
+                    }
+                    alert = "";
+                    info = $"已挂载插件「{added.Manifest.Name}」";
+                    RenderPluginsPane(pane);
+                    Status();
+                    Fit();
+                }
+                catch (Exception ex) { Message(ex.Message); }
+            }, 0, 38));
+            Separator();
+            fields!.Children.Add(Tap(Label("重新扫描插件与本地索引", 13, sub), "重新扫描插件", () =>
+            {
+                plugins.Sync(prefs.DisabledPluginSet());
+                alert = "";
+                info = "已重新扫描插件";
+                RenderPluginsPane(pane);
+                Status();
+                Fit();
+            }, 0, 38));
+            Separator();
+            fields!.Children.Add(Tap(Label("打开插件目录  ↗", 13, sub), "打开插件目录", () =>
+            {
+                Directory.CreateDirectory(PluginManager.PluginsRoot);
+                Web.Open(PluginManager.PluginsRoot);
+            }, 0, 38));
+            pagePane = null;
+        }
+        RenderPluginsPane(pages[2]);
+        pagePane = pages[3]; Caption("Todoist"); StartCard();
         var accountBar = new DockPanel { Margin = new(6, 3, 6, 0) };
         var dot = Box(new Border { Width = 7, Height = 7 }, api.Connected ? Ink("39A27D") : sub);
         dot.VerticalAlignment = VerticalAlignment.Center; dot.Margin = new(0, 0, 7, 0);
@@ -229,7 +387,7 @@ internal partial class Flyout
             if (rebind && !Win.Bind(hwnd, text, next)) { Message("快捷键无效或已被占用，请更换"); return; }
             var opt = new Prefs(times[sync.SelectedIndex], theme.SelectedIndex, ranges[days.SelectedIndex], sort.SelectedIndex,
                 priority.SelectedIndex + 1, projects[project.SelectedIndex].Key, prefs.Undated, text, glass.IsChecked == true,
-                count.IsChecked == true, auto.IsChecked == true, scopes[scope.SelectedIndex]);
+                count.IsChecked == true, auto.IsChecked == true, scopes[scope.SelectedIndex], prefs.DisabledPlugins);
             try
             {
                 if (Win.Startup != startup.IsChecked) Win.SetStartup(startup.IsChecked == true);
@@ -252,13 +410,19 @@ internal partial class Flyout
     {
         var entry = row.Item; editId = entry.Id;
         var bar = Begin(Page.Edit, "任务详情");
-        var link = Symbol("\uE8A7", "在 Todoist 中打开", () => Web.Open("https://app.todoist.com/app/task/" + Uri.EscapeDataString(entry.Id)));
+        var link = Symbol("\uE8A7", "在 Todoist 中打开", () => OpenLink("https://app.todoist.com/app/task/" + Uri.EscapeDataString(entry.Id)));
         link.HorizontalAlignment = HorizontalAlignment.Right;
         bar.Children.Add(link);
         Note(entry.Title, true);
         Note(row.Project + (entry.Deadline != null ? "   ·   最终期限 " + entry.Deadline : ""));
         if (entry.Details != "") Note(entry.Details);
         if (entry.Rule != null) Note("重复规则  " + entry.Rule + "。改期只调整本次安排。");
+        var decoration = plugins.Decorate(row);
+        if (decoration != null)
+        {
+            foreach (var action in decoration.DetailActions)
+                list.Children.Add(DetailActionButton(action));
+        }
         var local = entry.Due == null ? null : row.Date;
         StartCard();
         var date = new DatePicker { SelectedDate = local?.Date, Language = System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN") };

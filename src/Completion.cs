@@ -66,7 +66,7 @@ internal partial class Flyout
     }
 
     sealed record Tile(FrameworkElement Row, Mark Mark, FrameworkElement Body, FrameworkElement Strike,
-        FrameworkElement Highlight, FrameworkElement Group)
+        FrameworkElement Highlight, FrameworkElement Group, FrameworkElement? Action = null)
     {
         public void Draw(double t)
         {
@@ -75,6 +75,7 @@ internal partial class Flyout
             Strike.RenderTransform = new ScaleTransform(amount, 1);
             Strike.Opacity = amount == 0 ? 0 : .85;
             Body.Opacity = 1 - .44 * amount;
+            if (Action != null) Action.Opacity = 1 - .44 * amount;
             Body.RenderTransform = new TranslateTransform(2.4 * Math.Sin(Math.PI * Clamp((t - 90) / 320)), 0);
             Highlight.Opacity = Math.Sin(Math.PI * Clamp(t / 560));
         }

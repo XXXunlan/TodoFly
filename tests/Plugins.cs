@@ -1,0 +1,156 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using TodoFly;
+
+internal static partial class Tests
+{
+    static string SamplePluginManifest()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "sample-plugin", "plugin.json");
+        if (!File.Exists(path)) throw new Exception("Missing compiled sample plugin at " + path);
+        return path;
+    }
+
+    static void Plugins()
+    {
+        var savedVault = Vault.Home;
+        var savedLocal = PluginManager.LocalAppDataOverride;
+        var sandbox = Path.Combine(Path.GetFullPath("artifacts"), "plugin-test-" + Guid.NewGuid().ToString("N"));
+        Vault.Home = Path.Combine(sandbox, "TodoFly");
+        PluginManager.LocalAppDataOverride = Path.Combine(sandbox, "Local");
+        try
+        {
+            // URL safety validation
+            Check(PluginManager.IsSafeHttpsUrl("https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/tijiao?wlkcid=1&xszyid=2"), "https url allowed");
+            Check(!PluginManager.IsSafeHttpsUrl("http://example.com"), "http rejected");
+            Check(!PluginManager.IsSafeHttpsUrl("file:///C:/Windows/system32/cmd.exe"), "file scheme rejected");
+            Check(!PluginManager.IsSafeHttpsUrl("javascript:alert(1)"), "javascript scheme rejected");
+            Check(!PluginManager.IsSafeHttpsUrl("https://user:pass@example.com/"), "userinfo rejected");
+            Check(!PluginManager.IsSafeHttpsUrl("https://example.com/\r\nbad"), "control chars rejected");
+
+            // Prefs plugin toggle & legacy compatibility
+            var legacy = JsonSerializer.Deserialize<Prefs>("""{"Days":5}""")!;
+            Check(legacy.IsPluginEnabled("sample-adapter") && legacy.DisabledPluginSet().Count == 0, "legacy prefs enable plugins by default");
+            var disabledPrefs = legacy.WithPluginEnabled("sample-adapter", false);
+            Check(!disabledPrefs.IsPluginEnabled("sample-adapter") && disabledPrefs.DisabledPluginSet().Contains("sample-adapter"), "disable plugin in prefs");
+            var reenabledPrefs = disabledPrefs.WithPluginEnabled("sample-adapter", true);
+            Check(reenabledPrefs.IsPluginEnabled("sample-adapter") && reenabledPrefs.DisabledPlugins == null, "re-enable clears empty disabled array");
+
+            // Prepare DPAPI local state file for SampleAdapter to read through IPluginHost.UnprotectCurrentUser
+            var stateDir = Path.Combine(PluginManager.LocalAppDataOverride, "SamplePlugin");
+            Directory.CreateDirectory(stateDir);
+            File.WriteAllBytes(Path.Combine(stateDir, "state.dat"),
+                ProtectedData.Protect(Encoding.UTF8.GetBytes("DPAPI 状态正常"), null, DataProtectionScope.CurrentUser));
+
+            using var mgr = new PluginManager();
+            var installed = mgr.InstallFromManifest(SamplePluginManifest(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            Check(installed.Manifest.Id == "sample-adapter" && installed.State == PluginState.Active, "install and mount plugin from manifest");
+            Check(installed.Status == "DPAPI 状态正常", "plugin decrypted host DPAPI state");
+
+            var now = new DateTime(2026, 12, 22, 12, 0, 0);
+            var hwP3 = new Row(new Entry("1", "例课｜作业一", "p1", 2, "2026-12-23T23:59:00", "来源：示例\n同步标识：sample:hw1"), now.AddDays(1), "课程作业", 2);
+            var hwP1 = new Row(new Entry("2", "例课｜加急作业", "p1", 4, "2026-12-23T23:59:00", "同步标识：sample:hw2"), now.AddDays(1), "课程作业", 2);
+            var manualP3 = new Row(new Entry("3", "买参考书", "p1", 2, "2026-12-23", "普通手动任务"), now.AddDays(1), "课程作业", 2);
+            var unsafeRow = new Row(new Entry("4", "恶意链接测试", "p1", 2, "2026-12-23", "trigger:unsafe-url"), now.AddDays(1), "个人", 2);
+            var throwingRow = new Row(new Entry("5", "异常隔离测试", "p1", 2, "2026-12-23", "trigger:throw"), now.AddDays(1), "个人", 2);
+
+            var dec1 = mgr.Decorate(hwP3);
+            Check(dec1 != null && dec1.HidePriority && dec1.RowAction?.Url == "https://example.edu.cn/submit/hw1" && dec1.DetailActions.Count == 1, "decorates matching P3 task and hides P3");
+            var dec2 = mgr.Decorate(hwP1);
+            Check(dec2 != null && !dec2.HidePriority && dec2.RowAction?.Label == "去提交", "preserves manual P1 priority while keeping submit button");
+            Check(mgr.Decorate(manualP3) == null, "leaves ordinary manual P3 task untouched");
+            Check(mgr.Decorate(unsafeRow) == null, "blocks unsafe non-https plugin urls");
+            Check(mgr.Decorate(throwingRow) == null, "isolates runtime exception thrown by plugin");
+
+            // Disable immediately unloads and hides decoration
+            Check(mgr.SetEnabled("sample-adapter", false), "disable plugin");
+            Check(mgr.List().Single().State == PluginState.Disabled, "disabled state reported");
+            Check(mgr.Decorate(hwP3) == null, "disabled plugin immediately stops decorating tasks");
+
+            // Re-enable immediately mounts again
+            Check(mgr.SetEnabled("sample-adapter", true), "re-enable plugin");
+            Check(mgr.Decorate(hwP3)?.RowAction?.Label == "去提交", "re-enabled plugin resumes decorating");
+
+            // Uninstall deletes plugin directory immediately without file lock (memory-stream loaded DLL!)
+            var installedDir = Path.Combine(PluginManager.PluginsRoot, "sample-adapter");
+            Check(Directory.Exists(installedDir), "installed plugin directory exists");
+            Check(mgr.Uninstall("sample-adapter") && !Directory.Exists(installedDir), "uninstall removes directory cleanly without file lock");
+            Check(mgr.List().Count == 0 && mgr.Decorate(hwP3) == null, "uninstalled plugin removed from registry");
+
+            // Reject invalid manifest id (path traversal)
+            var badDir = Path.Combine(sandbox, "bad-plugin");
+            Directory.CreateDirectory(badDir);
+            var badManifest = Path.Combine(badDir, "plugin.json");
+            File.WriteAllText(badManifest, """{"id":"../escape","name":"Bad","version":"1.0","description":"","entry":"x.dll","type":"X"}""");
+            bool rejected = false;
+            try { mgr.InstallFromManifest(badManifest, new HashSet<string>()); }
+            catch (InvalidOperationException) { rejected = true; }
+            Check(rejected, "rejects path traversal plugin id");
+
+            // If sibling THU-Homework plugin build is present, test real THU-Homework plugin end-to-end too!
+            var thuManifest = Path.GetFullPath(Path.Combine("..", "THU-Homework", "output", "build", "plugin", "thu-homework", "plugin.json"));
+            if (File.Exists(thuManifest))
+            {
+                var thuDir = Path.Combine(PluginManager.LocalAppDataOverride, "THU-Homework");
+                Directory.CreateDirectory(thuDir);
+                var linksJson = """
+                {
+                  "version": 1,
+                  "updatedAt": 1766391360000,
+                  "byKey": {
+                    "wl:9001": { "site": "learn", "courseId": "c_algo", "sourceId": "9001", "submitId": "xs_9001", "updatedAt": 1766391360000 },
+                    "wl:9002": { "site": "learn", "courseId": "c_econ", "sourceId": "9002", "submitId": null, "updatedAt": 1766391360000 },
+                    "yk:10001:每日一题": { "site": "rain", "courseId": "10001", "sourceId": "20001", "submitId": "20001", "updatedAt": 1766391360000 }
+                  },
+                  "byTaskId": {
+                    "t_stripped": "wl:9001"
+                  }
+                }
+                """;
+                File.WriteAllBytes(Path.Combine(thuDir, "links.dat"),
+                    ProtectedData.Protect(Encoding.UTF8.GetBytes(linksJson), null, DataProtectionScope.CurrentUser));
+
+                var thuInfo = mgr.InstallFromManifest(thuManifest, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                Check(thuInfo.Manifest.Id == "thu-homework" && thuInfo.State == PluginState.Active, "real THU-Homework plugin mounts cleanly");
+
+                var learnDirect = new Row(new Entry("t1", "算法｜作业一", "p1", 2, "2026-12-24T23:59:00", "来源：网络学堂\n截止（北京时间）：2026-12-24 23:59\n同步标识：wl:9001\n同步标识：oj:55\n手写备注"), now, "课程作业", 2);
+                var learnList = new Row(new Entry("t2", "经济｜报告", "p1", 2, "2026-12-24", "同步标识：wl:9002"), now, "课程作业", 2);
+                var learnNoIdx = new Row(new Entry("t3", "旧作业｜未索引", "p1", 2, "2026-12-24", "同步标识：wl:9999"), now, "课程作业", 2);
+                var rainDirect = new Row(new Entry("t4", "线代｜每日一题", "p1", 2, "2026-12-24T23:59:00", "来源：雨课堂\n截止（北京时间）：2026-12-24 23:59\n同步标识：yk:10001:每日一题"), now, "课程作业", 2);
+                var rainFallback = new Row(new Entry("t5", "微积分｜预习", "p1", 2, "2026-12-24", "同步标识：yk:8888:预习"), now, "课程作业", 2);
+                var byTaskIdOnly = new Row(new Entry("t_stripped", "算法｜作业一", "p1", 2, "2026-12-24", "用户删掉了同步标识行"), now, "课程作业", 2);
+
+                var d1 = mgr.Decorate(learnDirect);
+                Check(d1 != null && d1.HidePriority && d1.RowAction?.Url == "https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/tijiao?wlkcid=c_algo&xszyid=xs_9001", "THU plugin Learn direct submit URL with OJ & handwritten notes");
+                Check(d1!.DetailActions.Single().Label == "前往网络学堂提交", "THU plugin Learn detail label");
+
+                var d2 = mgr.Decorate(learnList);
+                Check(d2?.RowAction?.Url == "https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/beforePageList?wlkcid=c_econ", "THU plugin Learn course list fallback");
+
+                var d3 = mgr.Decorate(learnNoIdx);
+                Check(d3?.RowAction?.Url == "https://learn.tsinghua.edu.cn/f/wlxt/index/course/student/", "THU plugin Learn home fallback when unindexed");
+
+                var d4 = mgr.Decorate(rainDirect);
+                Check(d4 != null && d4.HidePriority && d4.RowAction?.Url == "https://pro.yuketang.cn/ai-workspace/lms-graph/10001/exercise/20001?is_chapter=1", "THU plugin Rain direct exercise URL");
+                Check(d4!.DetailActions.Single().Label == "前往荷塘雨课堂提交", "THU plugin Rain detail label");
+
+                var d5 = mgr.Decorate(rainFallback);
+                Check(d5?.RowAction?.Url == "https://pro.yuketang.cn/v2/web/studentLog/8888", "THU plugin Rain studentLog fallback directly from sync marker");
+
+                var d6 = mgr.Decorate(byTaskIdOnly);
+                Check(d6?.RowAction?.Url == "https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/tijiao?wlkcid=c_algo&xszyid=xs_9001", "THU plugin falls back to taskId index when marker edited out");
+
+                Check(mgr.Decorate(manualP3) == null, "THU plugin never touches manual P3 task in 课程作业");
+                Check(mgr.Uninstall("thu-homework"), "THU plugin uninstalls cleanly");
+            }
+        }
+        finally
+        {
+            Vault.Home = savedVault;
+            PluginManager.LocalAppDataOverride = savedLocal;
+            try { if (Directory.Exists(sandbox)) Directory.Delete(sandbox, true); } catch { }
+        }
+    }
+}

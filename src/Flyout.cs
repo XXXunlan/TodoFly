@@ -13,6 +13,8 @@ internal partial class Flyout : Window
     readonly StackPanel list = new();
     readonly ScrollViewer scroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     Prefs prefs = Prefs.Load();
+    internal readonly PluginManager plugins = new();
+    internal Action<string>? OpenUrl;
     Sync api;
     nint hwnd;
     int hotId = 17;
@@ -54,6 +56,7 @@ internal partial class Flyout : Window
         layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
         scroller.Content = list;
         try { api = new Sync(Vault.Token()); } catch { api = new Sync(""); alert = "无法读取本机授权，请重新连接"; }
+        plugins.Sync(prefs.DisabledPluginSet());
         SourceInitialized += (_, _) =>
         {
             hwnd = new WindowInteropHelper(this).Handle;
@@ -92,8 +95,14 @@ internal partial class Flyout : Window
     public void Cleanup()
     {
         clock.Stop();
+        plugins.Dispose();
         if (hwnd != 0) Win.Notify(hwnd, 2);
         Win.UnregisterHotKey(hwnd, hotId);
+    }
+    void OpenLink(string url)
+    {
+        if (OpenUrl != null) OpenUrl(url);
+        else Web.Open(url);
     }
     public void Quit() => Application.Current.Shutdown();
 
@@ -188,6 +197,7 @@ internal partial class Flyout : Window
         frame.BeginAnimation(OpacityProperty, null);
         motion.BeginAnimation(TranslateTransform.YProperty, null);
         Recount();
+        plugins.Sync(prefs.DisabledPluginSet());
         if (settings) Settings(); else Home();
         showing = false;
         if (!IsVisible) Show();
@@ -298,6 +308,7 @@ internal partial class Flyout : Window
                 if (draft.Trim() == add) draft = "";
             }
             await api.Pull(command, args);
+            plugins.ReloadActive();
             Recover();
             int fixedDates = 0;
             if (prefs.AutoDates && command == null)

@@ -1,0 +1,9 @@
+{
+  "id": "sample-adapter",
+  "name": "示例课程适配",
+  "version": "1.0.0",
+  "description": "用于验证 TodoFly 插件挂载、安全校验、开关与卸载流程的测试插件。",
+  "author": "TodoFly Tests",
+  "entry": "TodoFly.Test.SamplePlugin.dll",
+  "type": "TodoFly.Test.SamplePlugin.SampleAdapter"
+}
