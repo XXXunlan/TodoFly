@@ -560,6 +560,36 @@ internal static partial class Tests
                         await bridgeTask;
                         Check(bridgeCalled, "clicking TodoFly refresh triggers THU-Homework bridge");
                         Check(Find<Button>(f).Any(b => AutomationProperties.GetName(b) == "去提交：微积分｜新发布作业"), "newly synced homework renders immediately after unified refresh");
+
+                        // Open detail right after refresh -> transient "已刷新清华作业" must NOT leak into detail footer!
+                        Click("整理本周课堂笔记");
+                        await Task.Delay(350);
+                        Check(!Find<TextBlock>(f).Any(t => t.Text.Contains("已刷新清华作业")), "transient refresh notice cleared when entering task detail");
+                        SavePng("edit-with-delete");
+
+                        // Two-step delete in task detail: first click arms confirmation without network call; second click sends item_delete!
+                        int callsBeforeDelete = fake.Bodies.Count;
+                        Click("删除任务");
+                        await Task.Delay(120);
+                        Check(fake.Bodies.Count == callsBeforeDelete && Find<Button>(f).Any(b => AutomationProperties.GetName(b) == "确认删除"), "first delete click asks for inline confirmation");
+
+                        fake.Responses.Enqueue(() =>
+                        {
+                            var body = fake.Bodies.Last();
+                            using var cmd = JsonDocument.Parse(body.Split("commands=")[1]);
+                            var uuid = cmd.RootElement[0].GetProperty("uuid").GetString()!;
+                            var json = JsonSerializer.Serialize(new
+                            {
+                                sync_token = "after-delete",
+                                sync_status = new Dictionary<string, string> { { uuid, "ok" } },
+                                items = new[] { new { id = "m1", is_deleted = true } }
+                            });
+                            return new(System.Net.HttpStatusCode.OK) { Content = new StringContent(json) };
+                        });
+                        Click("确认删除");
+                        await Task.Delay(400);
+                        Check(fake.Bodies.Last().Contains("item_delete"), "second click sends item_delete command");
+                        Check(!api.Data.Items.ContainsKey("m1") && !Find<Button>(f).Any(b => AutomationProperties.GetName(b) == "整理本周课堂笔记"), "deleted task removed from cache and list");
                     }
                     finally
                     {

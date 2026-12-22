@@ -76,6 +76,8 @@ internal sealed class Sync
         var next = await Task.Run(() => Data.Apply(root, owner));
         if (command == "item_close" && args?["id"] is string id && Data.Items.TryGetValue(id, out var old) && old.Rule == null)
             next.Items.Remove(id);
+        if (command == "item_delete" && args?["id"] is string deletedId)
+            next.Items.Remove(deletedId);
         if (Data.Cursor != next.Cursor || CacheFailed || command != null || Data.Updated == default)
         {
             try { await Task.Run(() => Vault.Save("cache.dat", JsonSerializer.SerializeToUtf8Bytes(next))); CacheFailed = false; }

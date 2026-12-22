@@ -88,6 +88,7 @@ internal partial class Flyout
 
     internal void Settings()
     {
+        info = "";
         var top = Begin(Page.Settings, "设置");
         var pages = new[] { new StackPanel(), new StackPanel(), new StackPanel(), new StackPanel() };
         var tabs = new Grid { Height = 38, Margin = new(0, 4, 0, 2) };
@@ -408,6 +409,7 @@ internal partial class Flyout
 
     internal void Edit(Row row)
     {
+        info = ""; alert = "";
         var entry = row.Item; editId = entry.Id;
         var bar = Begin(Page.Edit, "任务详情");
         var link = Symbol("\uE8A7", "在 Todoist 中打开", () => OpenLink("https://app.todoist.com/app/task/" + Uri.EscapeDataString(entry.Id)));
@@ -460,6 +462,71 @@ internal partial class Flyout
             }
             catch (InvalidOperationException e) { Message(e.Message); }
         }
-        Footer(Primary("保存修改", Save));
+        bool armedDelete = false;
+        DispatcherTimer? disarmTimer = null;
+        var deleteIcon = Glyph("\uE74D", 14, red);
+        deleteIcon.Margin = new(0, 0, 5, 0);
+        var deleteText = Label("删除", 13.5, red, true);
+        var deleteContent = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        deleteContent.Children.Add(deleteIcon);
+        deleteContent.Children.Add(deleteText);
+        Button? deleteBtn = null;
+        Border? deleteWrap = null;
+        void ResetDelete()
+        {
+            armedDelete = false;
+            disarmTimer?.Stop();
+            if (deleteBtn == null || deleteWrap == null) return;
+            deleteText.Text = "删除";
+            deleteBtn.Background = card;
+            deleteBtn.ToolTip = "永久删除此任务（不计入已完成）";
+            System.Windows.Automation.AutomationProperties.SetName(deleteBtn, "删除任务");
+            deleteWrap.BorderBrush = line;
+            if (page == Page.Edit && editId == entry.Id && alert.StartsWith("再次点击")) { alert = ""; Status(); }
+        }
+        void Delete()
+        {
+            if (busy || pending || writing || HasClose(entry.Id)) { Message("请在当前操作结束后重试"); return; }
+            if (!api.Data.Items.TryGetValue(entry.Id, out var current) || current != entry) { Message("任务已变更，请返回列表重新打开"); return; }
+            if (!armedDelete)
+            {
+                armedDelete = true;
+                deleteText.Text = "确认删除";
+                deleteBtn!.Background = Ink(dark ? "32FF6B60" : "18D1453B");
+                deleteBtn.ToolTip = "再次点击将永久删除此任务";
+                System.Windows.Automation.AutomationProperties.SetName(deleteBtn, "确认删除");
+                deleteWrap!.BorderBrush = Ink(dark ? "70FF796F" : "58D1453B");
+                Message("再次点击将永久删除此任务（非完成）");
+                disarmTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+                disarmTimer.Stop();
+                disarmTimer.Tick -= OnDisarm;
+                disarmTimer.Tick += OnDisarm;
+                disarmTimer.Start();
+                return;
+            }
+            disarmTimer?.Stop();
+            _ = Run("item_delete", new() { { "id", entry.Id } });
+        }
+        void OnDisarm(object? sender, EventArgs e)
+        {
+            disarmTimer?.Stop();
+            if (page == Page.Edit && editId == entry.Id) ResetDelete();
+        }
+        deleteBtn = Tap(deleteContent, "永久删除此任务（不计入已完成）", Delete, 0, 34);
+        deleteBtn.Padding = new(12, 0, 12, 0);
+        deleteBtn.Background = card;
+        System.Windows.Automation.AutomationProperties.SetName(deleteBtn, "删除任务");
+        deleteWrap = new Border
+        {
+            CornerRadius = new(6),
+            BorderBrush = line,
+            BorderThickness = new(1),
+            Margin = new(0, 0, 8, 0),
+            Child = deleteBtn
+        };
+        var actions = new DockPanel();
+        PlaceIn(actions, deleteWrap, Dock.Left);
+        actions.Children.Add(Primary("保存修改", Save));
+        Footer(actions);
     }
 }

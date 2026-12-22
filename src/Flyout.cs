@@ -196,7 +196,7 @@ internal partial class Flyout : Window
         Win.GetCursorPos(out var point);
         var (display, _) = Win.Display(point);
         anchor = at ?? (keyboard ? null : Win.IconRect(hwnd)?.Center) ?? new Win.Pt(display.Work.Right - 130, display.Work.Bottom);
-        closing = false; showing = true;
+        closing = false; showing = true; info = "";
         frame.BeginAnimation(OpacityProperty, null);
         motion.BeginAnimation(TranslateTransform.YProperty, null);
         Recount();
@@ -278,7 +278,7 @@ internal partial class Flyout : Window
         string text = completing.Count > 0 ? "正在完成…" : busy ? (busyText != "" ? busyText : "正在同步…") : alert != "" ? alert : !hotOk ? "快捷键被占用，请在设置中更换" :
             api.CacheFailed ? "已同步，未能写入本地缓存" : info != "" ? info : time == default ? "" : $"上次同步  {time.ToLocalTime():HH:mm}";
         status.Text = text;
-        status.ToolTip = text;
+        status.ToolTip = page == Page.Home || text.Length > 26 ? text : null;
         status.Foreground = alert != "" && !busy ? red : sub;
         if (refresh != null) refresh.IsEnabled = !busy && completing.Count == 0;
     }
@@ -335,6 +335,7 @@ internal partial class Flyout : Window
             if (added != null) info = rows.Any(r => r.Item.Id == added) ? "已添加任务" : "已添加，任务在当前范围外";
             else if (command == "item_close") info = "已完成任务";
             else if (command == "item_update") info = "已保存修改";
+            else if (command == "item_delete") info = "已删除任务";
             if (fixedDates > 0) info = $"已补全 {fixedDates} 项日期";
             if (pluginRefresh != null)
             {
@@ -343,7 +344,7 @@ internal partial class Flyout : Window
             }
             bool pluginUpdated = pluginRefresh != null && pluginRefresh.Triggered > 0;
             if (IsVisible && !closing && ((page == Page.Home && completing.Count == 0 && (!before.SequenceEqual(rows) || beforeCount != noDate.Count || add != null || pluginUpdated)) ||
-                (page == Page.Edit && initialPage == page && command == "item_update" && editId == original?.Id))) Home(page == Page.Home);
+                (page == Page.Edit && initialPage == page && command is "item_update" or "item_delete" && editId == original?.Id))) Home(page == Page.Home);
         }
         catch (Exception e)
         {
@@ -351,7 +352,7 @@ internal partial class Flyout : Window
             if (added != null && page == Page.Home && IsVisible) Home(true);
             if ((add != null && added == null || command != null) && DateTime.UtcNow >= api.Resume)
             {
-                alert = add != null ? "添加未确认，请先刷新核对" : "修改未确认，请先刷新核对";
+                alert = add != null ? "添加未确认，请先刷新核对" : command == "item_delete" ? "删除未确认，请先刷新核对" : "修改未确认，请先刷新核对";
             }
         }
         finally { busy = writing = false; busyText = ""; gate.Release(); Status(); }

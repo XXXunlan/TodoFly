@@ -77,6 +77,19 @@ internal static partial class Tests
         Json("""{"sync_token":"b","items":[{"id":"i","checked":true}]}""");
         await api.Pull();
         Check(api.Data.Items.Count == 0 && api.Data.Projects.Count == 1 && fake.Bodies[1] == fake.Bodies[2] && fake.Bodies[1].Contains("sync_token=a"), "network retry and incremental completion");
+        Json("""{"sync_token":"b2","items":[{"id":"rec","project_id":"p","priority":2,"content":"repeatTask","due":{"date":"2026-12-24","is_recurring":true,"string":"every day"}}]}""");
+        await api.Pull();
+        Check(api.Data.Items.ContainsKey("rec"), "recurring task synced");
+        fake.Responses.Enqueue(() =>
+        {
+            var body = fake.Bodies.Last();
+            using var cmd = JsonDocument.Parse(body.Split("commands=")[1]);
+            var uuid = cmd.RootElement[0].GetProperty("uuid").GetString()!;
+            var json = JsonSerializer.Serialize(new { sync_token = "b3", sync_status = new Dictionary<string, string> { { uuid, "ok" } }, items = Array.Empty<object>() });
+            return new(HttpStatusCode.OK) { Content = new StringContent(json) };
+        });
+        await api.Pull("item_delete", new() { { "id", "rec" } });
+        Check(!api.Data.Items.ContainsKey("rec") && fake.Bodies.Last().Contains("item_delete"), "item_delete removes task including recurring");
         var before = api.Data;
         Json("""{"sync_token":"bad","items":[{"id":"i"}]}""");
         try { await api.Pull(); } catch (JsonException) { }
