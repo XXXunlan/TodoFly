@@ -347,6 +347,7 @@ internal static partial class Tests
               "updatedAt": 1766391360000,
               "byKey": {
                 "wl:7001": { "site": "learn", "courseId": "c_cs101", "sourceId": "7001", "submitId": "xs_7001", "updatedAt": 1766391360000 },
+                "oj:101": { "site": "oj", "courseId": "44", "sourceId": "101" },
                 "wl:7002": { "site": "learn", "courseId": "c_econ", "sourceId": "7002", "submitId": "xs_7002", "updatedAt": 1766391360000 },
                 "yk:10001:每日一题": { "site": "rain", "courseId": "10001", "sourceId": "20001", "submitId": "20001", "updatedAt": 1766391360000 }
               },
@@ -369,6 +370,8 @@ internal static partial class Tests
         string marker3 = usingThu ? "来源：网络学堂\n截止（北京时间）：2026-12-21 23:59\n同步标识：wl:7002" : "同步标识：sample:7003";
 
         demo.Items.Add("hw1", new Entry("hw1", "数据结构｜第三次上机实验报告", "a", 2, DateTime.Today.ToString("yyyy-MM-dd") + "T23:59:00", marker1));
+        if (usingThu)
+            demo.Items.Add("hwOJ", new Entry("hwOJ", "程序设计基础｜作业二", "a", 2, DateTime.Today.ToString("yyyy-MM-dd") + "T22:00:00", "同步标识：wl:99\n同步标识：oj:101"));
         demo.Items.Add("hw2", new Entry("hw2", "线性代数｜每日一题", "a", 2, DateTime.Today.AddDays(1).ToString("yyyy-MM-dd") + "T23:59:00", marker2));
         demo.Items.Add("hw3", new Entry("hw3", "经济学原理｜期末论文提纲", "a", 4, DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd") + "T23:59:00", marker3));
         demo.Items.Add("m1", new Entry("m1", "整理本周课堂笔记", "a", 2, DateTime.Today.ToString("yyyy-MM-dd") + "T20:00:00", "手动记录的 P3 任务，不应有提交按钮"));
@@ -473,6 +476,17 @@ internal static partial class Tests
 
                 // Open detail view for manual task -> NO plugin jump button
                 Click("返回"); await Task.Delay(350);
+                if (usingThu)
+                {
+                    Click("去 OJ：程序设计基础｜作业二");
+                    Click("程序设计基础｜作业二");
+                    await Task.Delay(350);
+                    Click("前往 OJ 做题");
+                    Check(openedUrls.Count == 5 && openedUrls[3] == openedUrls[4] &&
+                          openedUrls[3] == "http://166.111.236.164:6080/tyche/#!html/Task.html&gid=44&tid=101",
+                          "OJ row and detail actions open the same Tyche task");
+                    Click("返回"); await Task.Delay(350);
+                }
                 Click("整理本周课堂笔记"); await Task.Delay(350);
                 Check(!Find<Button>(f).Any(b => AutomationProperties.GetName(b) == detailLabel), "manual task detail has no plugin button");
 
@@ -493,7 +507,8 @@ internal static partial class Tests
                 Click("返回"); await Task.Delay(400);
                 SavePng("plugin-disabled");
                 Check(!Find<Button>(f).Any(b => (AutomationProperties.GetName(b) ?? "").StartsWith("去提交：")), "disabling plugin immediately hides all row submit buttons");
-                Check(Find<TextBlock>(f).Count(t => t.Text == "P3") == 3, "disabling plugin immediately restores P3 badges on homework tasks");
+                Check(!Find<Button>(f).Any(b => AutomationProperties.GetName(b).StartsWith("去 OJ：")), "disabling plugin hides OJ button");
+                Check(Find<TextBlock>(f).Count(t => t.Text == "P3") == (usingThu ? 4 : 3), "disabling plugin immediately restores P3 badges on homework tasks");
 
                 // Verify detail view also hides jump button when disabled!
                 Click("数据结构｜第三次上机实验报告"); await Task.Delay(350);

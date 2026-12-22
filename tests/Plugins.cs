@@ -27,6 +27,12 @@ internal static partial class Tests
             // URL safety validation
             Check(PluginManager.IsSafeHttpsUrl("https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/tijiao?wlkcid=1&xszyid=2"), "https url allowed");
             Check(!PluginManager.IsSafeHttpsUrl("http://example.com"), "http rejected");
+            const string ojUrl = "http://166.111.236.164:6080/tyche/#!html/Task.html&gid=44&tid=101";
+            Check(PluginManager.IsAllowedActionUrl("thu-homework", ojUrl), "THU Tyche task link");
+            Check(!PluginManager.IsAllowedActionUrl("other", ojUrl) &&
+                  !PluginManager.IsAllowedActionUrl("thu-homework", ojUrl + "&next=1") &&
+                  !PluginManager.IsAllowedActionUrl("thu-homework", ojUrl.Replace("6080", "8080")) &&
+                  !PluginManager.IsAllowedActionUrl("thu-homework", ojUrl + "\n"), "OJ exception bound to adapter and exact route");
             Check(!PluginManager.IsSafeHttpsUrl("file:///C:/Windows/system32/cmd.exe"), "file scheme rejected");
             Check(!PluginManager.IsSafeHttpsUrl("javascript:alert(1)"), "javascript scheme rejected");
             Check(!PluginManager.IsSafeHttpsUrl("https://user:pass@example.com/"), "userinfo rejected");
@@ -122,6 +128,7 @@ internal static partial class Tests
                   "version": 1,
                   "updatedAt": 1766391360000,
                   "byKey": {
+                    "oj:101": { "site": "oj", "courseId": "44", "sourceId": "101" },
                     "wl:9001": { "site": "learn", "courseId": "c_algo", "sourceId": "9001", "submitId": "xs_9001", "updatedAt": 1766391360000 },
                     "wl:9002": { "site": "learn", "courseId": "c_econ", "sourceId": "9002", "submitId": null, "updatedAt": 1766391360000 },
                     "yk:10001:每日一题": { "site": "rain", "courseId": "10001", "sourceId": "20001", "submitId": "20001", "updatedAt": 1766391360000 }
@@ -147,6 +154,12 @@ internal static partial class Tests
                 var d1 = mgr.Decorate(learnDirect);
                 Check(d1 != null && d1.HidePriority && d1.RowAction?.Url == "https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/tijiao?wlkcid=c_algo&xszyid=xs_9001", "THU plugin Learn direct submit URL with OJ & handwritten notes");
                 Check(d1!.DetailActions.Single().Label == "前往网络学堂提交", "THU plugin Learn detail label");
+                foreach (var notes in new[] { "同步标识：oj:101", "同步标识：wl:9001\n同步标识：oj:101" })
+                {
+                    var oj = mgr.Decorate(new Row(new Entry("oj1", "程设｜作业", "p1", 2, "2026-12-24", notes), now, "课程作业", 2));
+                    Check(oj?.RowAction?.Url == ojUrl && oj.HidePriority && oj.RowAction.Label == "去 OJ" &&
+                          oj.RowAction.AccentDark == "CED2D8" && oj.DetailActions.Single().Url == ojUrl, "THU gray OJ action for standalone or merged homework");
+                }
 
                 var d2 = mgr.Decorate(learnList);
                 Check(d2?.RowAction?.Url == "https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/beforePageList?wlkcid=c_econ", "THU plugin Learn course list fallback");

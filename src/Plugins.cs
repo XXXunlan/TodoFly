@@ -386,8 +386,8 @@ internal sealed partial class PluginManager : IDisposable
                 var dec = slot.Instance.Decorate(task);
                 if (dec == null) continue;
                 hidePriority |= dec.HidePriority;
-                var safeRow = SanitizeAction(dec.RowAction);
-                var safeDetail = SanitizeAction(dec.DetailAction) ?? safeRow;
+                var safeRow = SanitizeAction(slot.Manifest.Id, dec.RowAction);
+                var safeDetail = SanitizeAction(slot.Manifest.Id, dec.DetailAction) ?? safeRow;
                 if (rowAction == null && safeRow != null) rowAction = safeRow;
                 if (safeDetail != null)
                 {
@@ -536,9 +536,13 @@ internal sealed partial class PluginManager : IDisposable
             !string.IsNullOrWhiteSpace(uri.Host);
     }
 
-    static TaskAction? SanitizeAction(TaskAction? action)
+    internal static bool IsAllowedActionUrl(string pluginId, string? url) =>
+        IsSafeHttpsUrl(url) || (pluginId == "thu-homework" && url != null &&
+            Regex.IsMatch(url, @"\Ahttp://166\.111\.236\.164:6080/tyche/#!html/Task\.html&gid=[1-9][0-9]{0,17}&tid=[1-9][0-9]{0,17}\z"));
+
+    static TaskAction? SanitizeAction(string pluginId, TaskAction? action)
     {
-        if (action == null || string.IsNullOrWhiteSpace(action.Label) || !IsSafeHttpsUrl(action.Url))
+        if (action == null || string.IsNullOrWhiteSpace(action.Label) || !IsAllowedActionUrl(pluginId, action.Url))
             return null;
         var label = action.Label.Trim();
         if (label.Length > 48 || label.Any(char.IsControl)) return null;

@@ -58,7 +58,7 @@ TodoFly supports dynamically mounted plugins under `%LOCALAPPDATA%\TodoFly\plugi
 
 - **Install & uninstall**: Open 设置 › 插件 and choose 加载插件 (选择 plugin.json)…, or place a folder containing `plugin.json` and its `.dll` entry into the plugins directory. Click 卸载 on a plugin card to unload and delete it cleanly.
 - **Instant toggle**: Turning a plugin off hides its row and detail action buttons and restores the default priority indicator immediately without restarting TodoFly.
-- **Isolation & safety**: Plugins load from memory into a collectible `AssemblyLoadContext` (never locking files on disk), runtime errors are isolated per plugin, and action links are restricted to `https://` URLs.
+- **Isolation & safety**: Plugins load from memory into a collectible `AssemblyLoadContext` (never locking files on disk), runtime errors are isolated per plugin, and action links use HTTPS by default. The THU Homework adapter can also open a Tyche OJ task over HTTP. TodoFly checks the exact server, port, path and two numeric IDs.
 - **SDK**: Plugin contracts live in `sdk/TodoFly.Plugins` (installed alongside TodoFly at `%LOCALAPPDATA%\Programs\TodoFly\sdk\TodoFly.Plugins.dll`). Implement `ITodoFlyPlugin` to decorate matching tasks or hook into manual refresh (↻ / F5).
 
 <details>

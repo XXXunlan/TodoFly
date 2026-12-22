@@ -60,7 +60,7 @@ TodoFly 支持通过独立插件目录（`%LOCALAPPDATA%\TodoFly\plugins\<插件
 
 - **安装与卸载**：在「设置 › 插件」点击「加载插件 (选择 plugin.json)…」，或直接将包含 `plugin.json` 与入口 `.dll` 的文件夹放入插件目录；点击插件卡片右下角「卸载」即可立即卸载并清理本机插件目录。
 - **即时开关**：关闭插件开关后，任务行与详情页的扩展按钮立即隐藏并恢复默认优先级标识，无需重启 TodoFly。
-- **安全与隔离**：插件通过可回收的 `AssemblyLoadContext` 从内存加载（不锁定磁盘文件），异常不会影响主程序；插件返回的跳转链接仅允许 `https://` 地址。
+- **安全与隔离**：插件通过可回收的 `AssemblyLoadContext` 从内存加载（不锁定磁盘文件），异常不会影响主程序；插件跳转默认只允许 HTTPS。清华作业插件可额外打开 Tyche OJ 的 HTTP 作业页，主程序严格校验固定地址、端口、路径和两个数字编号。
 - **开发接口**：公共接口定义在 `sdk/TodoFly.Plugins`（安装版位于 `%LOCALAPPDATA%\Programs\TodoFly\sdk\TodoFly.Plugins.dll`），实现 `ITodoFlyPlugin` 即可按任务自定义隐藏优先级、行内快捷按钮、详情页跳转入口以及手动刷新（↻ / F5）联动钩子。
 
 <details>
