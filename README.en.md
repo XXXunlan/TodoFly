@@ -26,7 +26,7 @@ Local date detection is on by default. On sync it can write dates to existing un
 | Click the icon or press Ctrl + Alt + J | Toggle the flyout. Press Esc or click outside to dismiss it. |
 | Click a circle | Complete a task after the six-second undo window. Todoist schedules the next occurrence of recurring tasks. |
 | Click 无日期 in the header | Show three undated tasks at the top. Expand to see all or click the header button again to hide them. The app remembers this choice. |
-| Click a title | Open details, change the date, local time or priority, or open the task in Todoist. |
+| Click a title | Open details, change the date, local time or priority, permanently delete the task (with two-step confirmation), or open it in Todoist. |
 | Type in the bottom field and press Enter | Quick Add using the language configured in Todoist. Try “Read chapter 3 tomorrow at 9am p2”. |
 | Press F5 | Sync now. |
 | Right-click the tray icon | Open settings. 常规 covers appearance, sync, shortcuts and startup. 任务 controls filters and date detection. 插件 manages mounted plugins. 账户 contains account actions, updates and exit. Click 保存设置 to save. |
@@ -59,7 +59,7 @@ TodoFly supports dynamically mounted plugins under `%LOCALAPPDATA%\TodoFly\plugi
 - **Install & uninstall**: Open 设置 › 插件 and choose 加载插件 (选择 plugin.json)…, or place a folder containing `plugin.json` and its `.dll` entry into the plugins directory. Click 卸载 on a plugin card to unload and delete it cleanly.
 - **Instant toggle**: Turning a plugin off hides its row and detail action buttons and restores the default priority indicator immediately without restarting TodoFly.
 - **Isolation & safety**: Plugins load from memory into a collectible `AssemblyLoadContext` (never locking files on disk), runtime errors are isolated per plugin, and action links are restricted to `https://` URLs.
-- **SDK**: Plugin contracts live in `sdk/TodoFly.Plugins` (installed alongside TodoFly at `%LOCALAPPDATA%\Programs\TodoFly\sdk\TodoFly.Plugins.dll`). Implement `ITodoFlyPlugin` to decorate matching tasks.
+- **SDK**: Plugin contracts live in `sdk/TodoFly.Plugins` (installed alongside TodoFly at `%LOCALAPPDATA%\Programs\TodoFly\sdk\TodoFly.Plugins.dll`). Implement `ITodoFlyPlugin` to decorate matching tasks or hook into manual refresh (↻ / F5).
 
 <details>
 <summary>Undated tasks, date preview and settings</summary>

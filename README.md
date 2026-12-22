@@ -26,7 +26,7 @@ Windows 11 上的轻量 Todoist 托盘组件。按 **Ctrl + Alt + J** 看一眼�
 | 单击托盘图标或按 Ctrl + Alt + J | 展开或收起。按 Esc 或点击外部也可收起 |
 | 点击任务左侧圆圈 | 收起任务，6 秒后提交。重复任务由 Todoist 安排下一次 |
 | 点击右上角「无日期」 | 在顶部显示前 3 项，可以展开查看全部。再点一次隐藏，组件会记住这一选择 |
-| 点击标题 | 查看详情，修改日期、本地时间和优先级，或在 Todoist 中打开 |
+| 点击标题 | 查看详情，修改日期、本地时间和优先级、永久删除任务（需二次点击确认），或在 Todoist 中打开 |
 | 底部输入框按 Enter | 快速添加。试试「明天 9 点开会 p2」，解析语言取决于 Todoist 账户设置 |
 | F5 或刷新按钮 | 立即同步 |
 | 右键单击图标 | 打开设置，可更改快捷键、主题、排序、显示范围、筛选条件和自启动，也可退出 |
@@ -61,7 +61,7 @@ TodoFly 支持通过独立插件目录（`%LOCALAPPDATA%\TodoFly\plugins\<插件
 - **安装与卸载**：在「设置 › 插件」点击「加载插件 (选择 plugin.json)…」，或直接将包含 `plugin.json` 与入口 `.dll` 的文件夹放入插件目录；点击插件卡片右下角「卸载」即可立即卸载并清理本机插件目录。
 - **即时开关**：关闭插件开关后，任务行与详情页的扩展按钮立即隐藏并恢复默认优先级标识，无需重启 TodoFly。
 - **安全与隔离**：插件通过可回收的 `AssemblyLoadContext` 从内存加载（不锁定磁盘文件），异常不会影响主程序；插件返回的跳转链接仅允许 `https://` 地址。
-- **开发接口**：公共接口定义在 `sdk/TodoFly.Plugins`（安装版位于 `%LOCALAPPDATA%\Programs\TodoFly\sdk\TodoFly.Plugins.dll`），实现 `ITodoFlyPlugin` 即可按任务自定义隐藏优先级、行内快捷按钮与详情页跳转入口。
+- **开发接口**：公共接口定义在 `sdk/TodoFly.Plugins`（安装版位于 `%LOCALAPPDATA%\Programs\TodoFly\sdk\TodoFly.Plugins.dll`），实现 `ITodoFlyPlugin` 即可按任务自定义隐藏优先级、行内快捷按钮、详情页跳转入口以及手动刷新（↻ / F5）联动钩子。
 
 <details>
 <summary>查看无日期面板、日期预览和设置</summary>
