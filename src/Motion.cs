@@ -24,6 +24,7 @@ internal partial class Flyout
     }
     void CancelMotion()
     {
+        CancelPull();
         generation++; resizingFrom = null;
         layout.BeginAnimation(OpacityProperty, null); layout.Opacity = 1;
         layout.RenderTransform = Transform.Identity;

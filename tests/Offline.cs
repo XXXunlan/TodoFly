@@ -46,7 +46,29 @@ internal static partial class Tests
         Check(weekRows.Count(r => r.Group <= 1) == 5 && weekRows.Count(r => r.Section < 0) == 2, "week grouping preserves badge and overdue semantics");
         Check(Rows(new(Grouping: DateGrouping.Day)).Select(r => r.Section).Distinct().Count() == 4, "daily groups preserve overdue");
         Check(Rows(new(Grouping: DateGrouping.Month)).Select(r => r.Section).Distinct().Count() == 2, "monthly groups");
-        Check(Rows().Single(r => r.Item.Id == "tom").When().Contains("周一") && Rows().First().When().Contains("周六"), "weekday for scheduled and overdue dates");
+        Check(Rows().Single(r => r.Item.Id == "tom").When().StartsWith("周一") && Rows().First().When().StartsWith("周六"), "weekday precedes scheduled and overdue dates");
+        foreach (int frame in new[] { 8, 16, 33, 60 })
+        {
+            var edge = new AgendaPull();
+            edge.Push(120, 0, true);
+            double peak = 0;
+            for (int ms = 0; ms <= 800; ms += frame)
+            {
+                if (edge.Step(ms)) throw new Exception("single notch unlocked");
+                peak = Math.Max(peak, edge.Distance);
+            }
+            Check(!edge.Active && edge.Distance == 0 && peak is > 10 and < 23, $"single notch settles at {frame} ms/frame");
+            bool unlocked = false;
+            for (int ms = 1000, n = 0; ms <= 1700 && !unlocked; ms += frame)
+            {
+                while (n < 12 && ms >= 1000 + n * 19) { edge.Push(30, ms, true); n++; }
+                unlocked = edge.Step(ms);
+            }
+            Check(unlocked && edge.Distance is >= 36 and < 50, $"precision gesture crosses threshold at {frame} ms/frame");
+            edge.Reset();
+            edge.Push(960, 2000, false);
+            Check(!edge.Armed && !edge.Step(2080) && edge.Distance < 18, $"final boundary resists without unlocking at {frame} ms/frame");
+        }
         var first = snap.Rows(new(Project: "a"), d, d.Date, new HashSet<string> { "last" }, out var next);
         Check(first.Count == 5 && next == d.Date.AddDays(8), "next date skips empty days, other projects and pending closes");
         Check(AgendaDates.Extend(DateGrouping.Week, wed, wed.AddDays(8)) == new DateTime(2027, 1, 3), "extension includes next nonempty week");

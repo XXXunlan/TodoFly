@@ -114,7 +114,7 @@ internal record Row(Entry Item, DateTime? Date, string Project, int Group)
         var date = Date.Value;
         var day = date.ToString(date.Year == DateTime.Today.Year ? "M月d日" : "yyyy年M月d日", CultureInfo.InvariantCulture);
         var time = Item.Timed ? date.ToString("HH:mm", CultureInfo.InvariantCulture) : Item.Due == null ? "截止" : "全天";
-        return $"{day} 周{AgendaDates.Weekday(date)}   {time}";
+        return $"周{AgendaDates.Weekday(date)}  {day}   {time}";
     }
 }
 

@@ -105,6 +105,7 @@ internal partial class Flyout : Window
     }
     public void Cleanup()
     {
+        CancelPull();
         clock.Stop();
         try { lifetime.Cancel(); } catch { }
         lifetime.Dispose();
@@ -233,6 +234,8 @@ internal partial class Flyout : Window
     void Dismiss()
     {
         if (!IsVisible || closing || modal) return;
+        CancelPull();
+        extendAfter = 0;
         closing = true; generation++; resizingFrom = null;
         if (extendedThrough != null) { extendedThrough = null; Recount(); }
         if (!SystemParameters.ClientAreaAnimation) { Hide(); return; }

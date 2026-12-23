@@ -94,9 +94,9 @@ internal partial class Flyout
             PlaceIn(bar, badge, Dock.Left);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var date = new StackPanel { Orientation = Orientation.Horizontal };
-            date.Children.Add(Label(title, 18, main, true));
-            var day = Label(DateTime.Today.ToString("dddd", Zh), 13, sub);
-            day.Margin = new(9, 2, 0, 0); date.Children.Add(day);
+            date.Children.Add(Label(DateTime.Today.ToString("dddd", Zh), 18, main, true));
+            var day = Label(title, 13, sub);
+            day.Margin = new(8, 2, 0, 0); date.Children.Add(day);
             text.Children.Add(date);
             status = Label("", 11.5, sub);
             status.MaxWidth = 149; status.HorizontalAlignment = HorizontalAlignment.Left;
@@ -130,6 +130,9 @@ internal partial class Flyout
         bool typing = preserve && Keyboard.FocusedElement is TextBox;
         int caret = typing ? ((TextBox)Keyboard.FocusedElement!).CaretIndex : 0;
         var bar = Begin(Page.Home, DateTime.Today.ToString("M月d日", Zh));
+        // WPF can defer the first measure of a rebuilt list until Loaded. Keep the
+        // old size as the starting point even if that measure reports no change yet.
+        if (revealAfter != null && Animate) resizingFrom = Height;
         PlaceIn(bar, Symbol("\uE713", "设置", Settings), Dock.Right);
         refresh = Symbol("\uE72C", "刷新  F5", () => _ = Run(manualRefresh: true));
         PlaceIn(bar, refresh, Dock.Right);
@@ -175,19 +178,21 @@ internal partial class Flyout
             {
                 var end = AgendaDates.Sunday(minute.Date.AddDays(group.Key));
                 if (end > through) end = through;
-                var until = Label($"截至 {end.Month}月{end.Day}日 周{AgendaDates.Weekday(end)}", 12, sub);
+                var until = Label($"截至周{AgendaDates.Weekday(end)}  {end.Month}月{end.Day}日", 12, sub);
                 until.HorizontalAlignment = HorizontalAlignment.Right;
                 until.Margin = new(0, 10, 6, 6);
                 header.Children.Add(until);
             }
             section.Children.Add(header);
+            if (revealAfter != null && group.All(row => row.Date?.Date > revealAfter))
+                Enter(section, 0, 6, 205);
             var stack = new StackPanel();
             foreach (var row in group.Take(icon == 4 && !allNoDate ? 3 : int.MaxValue))
             {
                 var tile = TaskRow(row, section, stack.Children.Count > 0);
                 stack.Children.Add(tile);
                 if (revealAfter != null && row.Date?.Date > revealAfter && entering < 10)
-                    Enter(tile, 0, 14, 290, 40 + entering++ * 22);
+                    Enter(tile, 0, 10, 265, 18 + entering++ * 19);
             }
             if (icon == 4 && group.Count() > 3)
             {
@@ -201,7 +206,6 @@ internal partial class Flyout
             var block = Box(stack, card, line); section.Children.Add(block); list.Children.Add(section);
             if (icon == 4 && animateNoDate) Enter(section, 0, -9, 220);
         }
-        AddRangeControls();
         animateNoDate = false;
         var quick = new DockPanel { Margin = new(5, 3, 6, 3) };
         var input = new TextBox

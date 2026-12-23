@@ -50,7 +50,7 @@ internal static class AgendaDates
             return (start.ToString(start.Year == today.Year ? "M月" : "yyyy年M月", CultureInfo.InvariantCulture), 3);
         if (key == 0) return ("今天", 1);
         if (key == 1) return ("明天", 2);
-        if (mode == DateGrouping.Day) return ($"{Short(start)} 周{Weekday(start)}", 3);
+        if (mode == DateGrouping.Day) return ($"周{Weekday(start)}  {Short(start)}", 3);
         if (key == 2)
         {
             int n = (through - today).Days;

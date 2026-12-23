@@ -169,6 +169,7 @@ internal static partial class Tests
                     Schedule("课程展示彩排", sunday.AddDays(1));
                     Schedule("图书馆还书", sunday.AddDays(5));
                     Schedule("期末复习计划", sunday.AddDays(31));
+                    Schedule("整理下周讲义", today.AddDays(9));
                     f.Reveal(at: new Win.Pt(screen.Center.X, screen.Bottom));
                     await Task.Delay(400);
                     var viewer = (ScrollViewer)typeof(Flyout).GetField("scroller", flags)!.GetValue(f)!;
@@ -176,6 +177,49 @@ internal static partial class Tests
                     ComboBox Choice(string name) => Find<ComboBox>(f).Single(c => AutomationProperties.GetName(c) == name);
                     void Wheel(int delta) => viewer.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, delta)
                         { RoutedEvent = Mouse.PreviewMouseWheelEvent });
+                    async Task Reopen()
+                    {
+                        PostMessage(h, 0x100, 27, 1); PostMessage(h, 0x101, 27, 1); await Task.Delay(260);
+                        f.Reveal(at: new Win.Pt(screen.Center.X, screen.Bottom)); await Task.Delay(400);
+                    }
+                    var shift = (TranslateTransform)((StackPanel)viewer.Content).RenderTransform;
+                    Check(!Has("整理下周讲义") && !Has("查看更多任务") && !Has("收起延伸列表"), "seven-day default has no range controls");
+                    Wheel(-120); await Task.Delay(95);
+                    if (SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+                        Check(shift.Y < -2 && shift.Y > -25, "a light scroll pulls the list");
+                    Save(Capture(), "agenda-pull");
+                    await Task.Delay(650);
+                    Check(shift.Y == 0 && !Has("整理下周讲义"), "rebound leaves the original seven days intact");
+                    Wheel(-120); Wheel(-120); Wheel(120); await Task.Delay(300);
+                    Check(!Has("整理下周讲义") && shift.Y == 0, "reversal cancels pull");
+                    if (Environment.GetCommandLineArgs().Contains("--preview"))
+                    {
+                        var frames = new List<(long Ms, BitmapSource Shot)>();
+                        var heights = new HashSet<double>();
+                        var watch = System.Diagnostics.Stopwatch.StartNew();
+                        int[] impulses = [190, 895, 986, 1075];
+                        int step = 0;
+                        while (watch.ElapsedMilliseconds < 2000)
+                        {
+                            var ms = watch.ElapsedMilliseconds;
+                            while (step < impulses.Length && ms >= impulses[step]) { Wheel(-120); step++; }
+                            if (ms is >= 1020 and <= 1570) heights.Add(f.ActualHeight);
+                            frames.Add((ms, Capture(1060)));
+                            await Task.Delay(15);
+                        }
+                        Console.WriteLine($"Distinct panel heights during pull: {heights.Count}");
+                        Directory.CreateDirectory(Path.Combine(folder, "pull"));
+                        for (int i = 0; i < 60; i++)
+                            Save(frames.MinBy(x => Math.Abs(x.Ms - i * 1000 / 30)).Shot, $"pull/frame{i:00}");
+                    }
+                    else
+                    {
+                        Wheel(-120); Wheel(-120); Wheel(-120); await Task.Delay(180);
+                        Wheel(-360); await Task.Delay(460);
+                    }
+                    Check(Has("整理下周讲义") && !Has("期末复习计划") && shift.Y == 0, "one burst reveals one more week without chaining");
+                    await Reopen();
+                    items.Remove("整理下周讲义");
                     Click("设置"); await Task.Delay(320);
                     Choice("托盘计数范围").SelectedItem = "当前面板";
                     Click("任务"); await Task.Delay(280);
@@ -184,13 +228,16 @@ internal static partial class Tests
                     await Shot("agenda-preferences");
                     Click("保存设置"); await Shot("agenda-week");
                     Check(Prefs.Load().Until == RangeEnd.Sunday && Prefs.Load().Grouping == DateGrouping.Week, "week settings persisted");
-                    Check(Has("提交小组作业") && !Has("课程展示彩排") && Has("查看更多任务"), "weekly boundary and extension hint");
+                    Check(Has("提交小组作业") && !Has("课程展示彩排") && !Has("查看更多任务"), "weekly boundary without a footer button");
                     Check(!Find<TextBlock>(f).Any(t => t.Text == "课程作业") && Find<TextBlock>(f).Any(t => t.Text.Contains("周日")), "compact weekday captions");
-                    Wheel(-60); Wheel(-60); await Shot("agenda-next");
+                    for (int i = 0; i < 6; i++) { Wheel(-60); await Task.Delay(26); }
+                    await Shot("agenda-next");
                     Check(Has("课程展示彩排") && Has("图书馆还书") && !Has("期末复习计划") && Tip().EndsWith("5"), "wheel reveals one week and updates badge");
-                    Click("查看更多任务"); await Shot("agenda-last");
+                    viewer.ScrollToBottom(); await Task.Delay(180); Wheel(-360); await Task.Delay(170); await Shot("agenda-last");
                     Check(Has("期末复习计划") && !Has("查看更多任务") && Tip().EndsWith("6"), "jump across empty weeks, stop at end");
-                    Click("收起延伸列表"); await Task.Delay(650);
+                    viewer.ScrollToBottom(); await Task.Delay(180); Wheel(-600); await Task.Delay(700);
+                    Check(shift.Y == 0 && Tip().EndsWith("6"), "end of agenda settles without changes");
+                    await Reopen();
                     Check(!Has("课程展示彩排") && Tip().EndsWith("3"), "reset extended range and count");
                     for (int i = 1; i <= 9; i++) Schedule($"章节练习 {i}", sunday);
                     typeof(Flyout).GetMethod("Recount", flags)!.Invoke(f, null);
@@ -199,7 +246,7 @@ internal static partial class Tests
                     Check(!Has("课程展示彩排"), "normal scrolling does not extend before bottom");
                     viewer.ScrollToBottom(); await Task.Delay(160);
                     var offset = viewer.VerticalOffset;
-                    Wheel(-120); await Shot("agenda-bottom");
+                    Wheel(-120); await Task.Delay(70); Wheel(-120); await Task.Delay(70); Wheel(-120); await Shot("agenda-bottom");
                     Check(Has("课程展示彩排") && viewer.VerticalOffset > offset && offset > 0, "bottom extension moves forward without jumping to top");
                     var extendedOffset = viewer.VerticalOffset;
                     Click("课程展示彩排"); await Task.Delay(330);

@@ -1,97 +1,171 @@
 namespace TodoFly;
 
+// All distances are logical pixels. Only the input is in wheel units (120 per notch).
+internal sealed class AgendaPull
+{
+    const double Unlock = 300;
+    double input, velocity;
+    long lastInput, lastFrame;
+    public double Distance { get; private set; }
+    public bool Active { get; private set; }
+    public bool Armed => input >= Unlock;
+
+    public void Push(double delta, long now, bool hasMore)
+    {
+        if (!Active) lastFrame = now;
+        if (now - lastInput > 230) input = 0;
+        input = Math.Min(hasMore ? 420 : 90, input + delta);
+        lastInput = now;
+        Active = true;
+    }
+
+    public bool Step(long now)
+    {
+        if (!Active) return false;
+        // Increasing resistance. Relax the target after the last wheel impulse,
+        // keeping velocity continuous when the user pulls again mid-rebound.
+        bool returning = !Armed && now - lastInput > 115;
+        double target = returning ? 0 : 64 * (1 - Math.Exp(-input / 310));
+        double dt = Math.Min(0.08, (now - lastFrame) / 1000d);
+        lastFrame = now;
+        double frequency = returning ? 19 : 36;
+        double damping = returning ? .73 : .91;
+        // Small substeps keep the spring stable across refresh rates and slow frames.
+        while (dt > 0)
+        {
+            double h = Math.Min(dt, 1d / 240);
+            velocity += (frequency * frequency * (target - Distance) - 2 * damping * frequency * velocity) * h;
+            Distance += velocity * h;
+            dt -= h;
+        }
+        if (returning && Math.Abs(Distance) < .08 && Math.Abs(velocity) < 2) Reset();
+        return Armed && Distance >= 36;
+    }
+
+    public void Reset()
+    {
+        input = velocity = Distance = 0;
+        Active = false;
+    }
+}
+
 internal partial class Flyout
 {
     DateTime through;
     DateTime? nextDate, extendedThrough;
-    long lastWheel, extendAfter;
-    int wheelDistance, scrollTicket;
+    readonly AgendaPull pull = new();
+    readonly TranslateTransform pullOffset = new();
+    readonly LinearGradientBrush edgeFade = new(Colors.Transparent, Colors.Black, new Point(0, 0), new Point(0, 16))
+        { MappingMode = BrushMappingMode.Absolute };
+    long extendAfter;
+    int scrollTicket;
 
     void EnableAgendaScroll()
     {
+        list.RenderTransform = pullOffset;
+        scroller.ClipToBounds = true;
         scroller.PanningMode = PanningMode.VerticalOnly;
         scroller.PreviewMouseWheel += (_, e) =>
         {
             if (page != Page.Home || closing) return;
-            var now = Environment.TickCount64;
             if (e.Delta >= 0 || scroller.ScrollableHeight - scroller.VerticalOffset > 1)
             {
-                wheelDistance = 0;
-                scrollTicket++;
+                CancelPull();
                 return;
             }
-            if (nextDate == null) return;
             e.Handled = true;
-            if (now < extendAfter) return;
-            // Accumulate small precision touchpad deltas. One wheel notch at the edge is enough.
-            if (now - lastWheel > 300) wheelDistance = 0;
-            lastWheel = now;
-            wheelDistance -= e.Delta;
-            if (wheelDistance >= 100) ExtendAgenda();
+            PullEdge(-e.Delta);
         };
         scroller.ManipulationBoundaryFeedback += (_, e) =>
         {
-            if (page == Page.Home && !closing && nextDate != null &&
-                scroller.ScrollableHeight - scroller.VerticalOffset <= 1 &&
-                e.BoundaryFeedback.Translation.Y < -32 && Environment.TickCount64 >= extendAfter)
-            {
-                e.Handled = true;
-                extendAfter = Environment.TickCount64 + 600;
-                Dispatcher.InvokeAsync(ExtendAgenda);
-            }
+            if (page != Page.Home || closing || scroller.ScrollableHeight - scroller.VerticalOffset > 1) return;
+            double travel = -e.BoundaryFeedback.Translation.Y;
+            if (travel <= 0) return;
+            e.Handled = true;
+            PullEdge(travel * 4);
         };
     }
 
-    void AddRangeControls()
+    void PullEdge(double delta)
     {
-        if (nextDate == null && extendedThrough == null) return;
-        var strip = new DockPanel { Margin = new(0, 7, 0, 0) };
-        if (extendedThrough != null)
+        long now = Environment.TickCount64;
+        if (completing.Count != 0) return;
+        // Absorb trackpad inertia at the next boundary until the gesture actually ends.
+        if (now < extendAfter)
         {
-            var reset = Tap(Label("收起", 12, sub), "收起延伸列表", () =>
-            {
-                if (completing.Count != 0) return;
-                extendedThrough = null;
-                Recount(); Home();
-            }, nextDate == null ? 0 : 54, 32);
-            PlaceIn(strip, reset, Dock.Right);
+            extendAfter = Math.Max(extendAfter, now + 160);
+            return;
         }
-        if (nextDate is DateTime next)
+        if (!pull.Active) CompositionTarget.Rendering += PullFrame;
+        pull.Push(delta, now, nextDate != null);
+    }
+
+    void CancelPull()
+    {
+        CompositionTarget.Rendering -= PullFrame;
+        pull.Reset();
+        SetDisplacement(0);
+        scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        scrollTicket++;
+    }
+
+    void SetDisplacement(double value)
+    {
+        pullOffset.Y = value;
+        if (value >= -.2) { scroller.OpacityMask = null; return; }
+        // Soften the clipping line where a heading passes under the fixed header.
+        edgeFade.EndPoint = new Point(0, Math.Min(18, -value * 1.1));
+        scroller.OpacityMask = edgeFade;
+    }
+
+    void PullFrame(object? sender, EventArgs e)
+    {
+        if (page != Page.Home || closing || !IsVisible || completing.Count != 0)
         {
-            var content = new StackPanel { Orientation = Orientation.Horizontal };
-            content.Children.Add(Label("查看更多", 12.5, main, true));
-            var date = next.ToString(next.Year == minute.Year ? "M月d日" : "yyyy年M月d日", CultureInfo.InvariantCulture);
-            var hint = Label($"{date} 周{AgendaDates.Weekday(next)} 起", 12, sub);
-            hint.Margin = new(9, 0, 7, 0);
-            content.Children.Add(hint);
-            content.Children.Add(Glyph("\uE70D", 10, sub));
-            var more = Tap(content, "查看更多任务", ExtendAgenda, 0, 32);
-            more.ToolTip = "继续向下滚动或点击，查看更晚的任务";
-            strip.Children.Add(more);
+            CancelPull();
+            return;
         }
-        list.Children.Add(strip);
+        bool unlock = pull.Step(Environment.TickCount64);
+        bool animate = Animate;
+        SetDisplacement(animate ? -pull.Distance : 0);
+        if (!pull.Active) { CancelPull(); return; }
+        if (!unlock && (animate || !pull.Armed)) return;
+        CompositionTarget.Rendering -= PullFrame;
+        pull.Reset();
+        extendAfter = Environment.TickCount64 + 490;
+        int ticket = scrollTicket;
+        // Do not rebuild the visual tree during a composition or manipulation callback.
+        Dispatcher.InvokeAsync(() => { if (ticket == scrollTicket) ExtendAgenda(); });
     }
 
     async void ExtendAgenda()
     {
-        if (page != Page.Home || closing || !IsVisible || completing.Count != 0 || nextDate is not DateTime next) return;
+        if (page != Page.Home || closing || !IsVisible || completing.Count != 0 || nextDate is not DateTime next)
+        {
+            CancelPull();
+            return;
+        }
         var previous = through;
-        double y = scroller.VerticalOffset;
+        double y = scroller.VerticalOffset, displacement = pullOffset.Y, height = Height;
         extendedThrough = AgendaDates.Extend(prefs.Grouping, minute.Date, next);
-        extendAfter = Environment.TickCount64 + 550;
-        wheelDistance = 0;
         Recount();
         Home(true, previous);
-        int nav = generation, ticket = ++scrollTicket;
+        // Transfer the existing offset to the extended list without a frame at rest.
+        SetDisplacement(displacement);
+        if (y == 0 && Animate) scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+        int ticket = scrollTicket;
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
-        if (generation != nav || scrollTicket != ticket || closing) return;
-        // Reveal a few rows while leaving the last visible items as landmarks.
-        double target = Math.Min(scroller.ScrollableHeight, y + Math.Min(205, scroller.ViewportHeight * .55));
-        if (target <= y) return;
-        await Frames(scroller, 260, t =>
+        if (scrollTicket != ticket) return;
+        double growth = Math.Max(0, MeasureHeight() - height);
+        double extra = Math.Clamp(scroller.ScrollableHeight - growth - y, 0, Math.Min(185, scroller.ViewportHeight * .48));
+        await Frames(scroller, 300, t =>
         {
-            if (generation == nav && scrollTicket == ticket && !closing)
-                scroller.ScrollToVerticalOffset(y + (target - y) * EaseOut(t));
+            if (scrollTicket != ticket) return;
+            double progress = EaseOut(t);
+            // On short lists the flyout grows upwards, already revealing the new rows.
+            SetDisplacement(displacement * (1 - (growth > 1 ? Smooth(t) : progress)));
+            if (extra > 0) scroller.ScrollToVerticalOffset(y + extra * progress);
         });
+        if (scrollTicket == ticket) scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
     }
 }
