@@ -31,7 +31,7 @@ internal enum RangeEnd { Days, Sunday, NextSunday, Month }
 internal record Prefs(int Interval = 60, int Theme = 0, int Days = 7, int Sort = 0, int Min = 1,
     string Project = "", bool Undated = false, string Hotkey = "Ctrl+Alt+J", bool Glass = true, bool Count = true,
     bool AutoDates = true, BadgeScope Scope = BadgeScope.TodayAndOverdue, string[]? DisabledPlugins = null,
-    RangeEnd Until = RangeEnd.Days, DateGrouping Grouping = DateGrouping.Recent, bool ShowProject = false)
+    RangeEnd Until = RangeEnd.Days, DateGrouping Grouping = DateGrouping.Recent, bool ShowProject = false, bool EditContent = true)
 {
     internal const int AllDates = 36500;
     internal DateTime Through(DateTime today) => Until switch
@@ -81,9 +81,21 @@ internal record Entry(string Id, string Title, string Project, int Priority, str
     }
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Timed => Due?.Contains('T') == true;
-    public Dictionary<string, object?> Edit(DateTime? local, bool timed, int priority)
+    public Dictionary<string, object?> Edit(DateTime? local, bool timed, int priority, string? title = null, string? details = null)
     {
         var args = new Dictionary<string, object?> { { "id", Id } };
+        if (title != null)
+        {
+            var cleanedTitle = title.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Trim();
+            if (cleanedTitle.Length == 0) throw new InvalidOperationException("任务标题不能为空。");
+            if (cleanedTitle != Title) args["content"] = cleanedTitle;
+        }
+        if (details != null)
+        {
+            var cleanedDetails = details.Replace("\r\n", "\n").Replace('\r', '\n');
+            var currentDetails = Details.Replace("\r\n", "\n").Replace('\r', '\n');
+            if (cleanedDetails != currentDetails) args["description"] = cleanedDetails;
+        }
         if (priority != Priority) args["priority"] = priority;
         if ((Due == null ? null : Local()) == local && timed == Timed) return args;
         if (local == null)

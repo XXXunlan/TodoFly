@@ -26,7 +26,7 @@ Local date detection is on by default. On sync it can write dates to existing un
 | Click the icon or press Ctrl + Alt + J | Toggle the flyout. Press Esc or click outside to dismiss it. |
 | Click a circle | Complete a task after the six-second undo window. Todoist schedules the next occurrence of recurring tasks. |
 | Click 无日期 in the header | Show three undated tasks at the top. Expand to see all or click the header button again to hide them. The app remembers this choice. |
-| Click a title | Open details, change the date, local time or priority, permanently delete the task (with two-step confirmation), or open it in Todoist. |
+| Click a title | Open details, edit the title and description (optional toggle under 设置 › 任务, on by default), change the date, local time or priority, permanently delete the task (with two-step confirmation), or open it in Todoist. |
 | Type in the bottom field and press Enter | Quick Add using the language configured in Todoist. Try “Read chapter 3 tomorrow at 9am p2”. |
 | Press F5 | Sync now. |
 | Right-click the tray icon | Open settings. 常规 covers appearance, sync, shortcuts and startup. 任务 controls filters and date detection. 插件 manages mounted plugins. 账户 contains account actions, updates and exit. Changes are saved automatically. |

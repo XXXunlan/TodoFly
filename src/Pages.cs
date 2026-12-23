@@ -65,7 +65,7 @@ internal partial class Flyout
             Cursor = Cursors.Hand
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var symbol = Glyph(label switch { "自动补全日期" => "\uE787", "亚克力背景" => "\uE81E", "登录 Windows 时启动" => "\uE7E8", _ => "\uE7F4" }, 15, sub);
+        var symbol = Glyph(label switch { "自动补全日期" => "\uE787", "详情页允许修改任务内容" => "\uE70F", "亚克力背景" => "\uE81E", "登录 Windows 时启动" => "\uE7E8", _ => "\uE7F4" }, 15, sub);
         symbol.Margin = new(0, 0, 10, 0);
         row.Children.Add(symbol); row.Children.Add(Label(label)); c.Content = row;
         System.Windows.Automation.AutomationProperties.SetName(c, label);
@@ -200,6 +200,10 @@ internal partial class Flyout
         var explain = Label("从无日期任务的标题识别「12.17 晚上 8 点」等写法，自动同步到 Todoist。手动清除后不再补回。", 12, sub);
         explain.TextWrapping = TextWrapping.Wrap; explain.Margin = new(7, 0, 7, 9);
         fields!.Children.Add(explain);
+        var editContent = Toggle("详情页允许修改任务内容", prefs.EditContent);
+        var editExplain = Label("开启后可在任务详情修改标题和备注；关闭后保持只读，防止误改。", 12, sub);
+        editExplain.TextWrapping = TextWrapping.Wrap; editExplain.Margin = new(7, 0, 7, 9);
+        fields!.Children.Add(editExplain);
         pagePane = pages[0]; Caption("快捷操作"); StartCard();
         var hot = new TextBox { Text = prefs.Hotkey, VerticalContentAlignment = VerticalAlignment.Center, IsReadOnly = true, Cursor = Cursors.Hand, ToolTip = "按组合键录入，退格键清除" };
         hot.PreviewKeyDown += (_, e) =>
@@ -498,6 +502,7 @@ internal partial class Flyout
         WatchChoice(project, i => prefs with { Project = projects[i].Key });
         WatchToggle(showProject, value => prefs with { ShowProject = value });
         WatchToggle(auto, value => prefs with { AutoDates = value });
+        WatchToggle(editContent, value => prefs with { EditContent = value });
         WatchChoice(days, i => i == ranges.Length - 1 ? prefs :
             prefs with { Until = ranges[i].End, Days = ranges[i].Days ?? 7 });
         void UpdateRange()
@@ -547,9 +552,58 @@ internal partial class Flyout
         var link = Symbol("\uE8A7", "在 Todoist 中打开", () => OpenLink("https://app.todoist.com/app/task/" + Uri.EscapeDataString(entry.Id)));
         link.HorizontalAlignment = HorizontalAlignment.Right;
         bar.Children.Add(link);
-        Note(entry.Title, true);
-        Note(row.Project + (entry.Deadline != null ? "   ·   最终期限 " + entry.Deadline : ""));
-        if (entry.Details != "") Note(entry.Details);
+        TextBox? titleBox = null;
+        TextBox? detailsBox = null;
+        if (prefs.EditContent)
+        {
+            StartCard();
+            titleBox = new TextBox
+            {
+                Text = entry.Title,
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+                AcceptsReturn = false,
+                MaxLength = 500,
+                Padding = new(8, 6, 8, 6),
+                Margin = new(4, 6, 4, 3),
+                VerticalContentAlignment = VerticalAlignment.Center
+            };
+            System.Windows.Automation.AutomationProperties.SetName(titleBox, "任务标题");
+            fields!.Children.Add(titleBox);
+            var detailsGrid = new Grid { Margin = new(4, 3, 4, 6) };
+            detailsBox = new TextBox
+            {
+                Text = entry.Details,
+                FontSize = 13,
+                TextWrapping = TextWrapping.Wrap,
+                AcceptsReturn = true,
+                MaxLength = 4000,
+                MinHeight = 56,
+                MaxHeight = 112,
+                Padding = new(8, 6, 8, 6),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalContentAlignment = VerticalAlignment.Top
+            };
+            System.Windows.Automation.AutomationProperties.SetName(detailsBox, "任务备注");
+            var detailsHint = Label("添加备注（选填）", 13, sub);
+            detailsHint.Margin = new(11, 7, 11, 0);
+            detailsHint.VerticalAlignment = VerticalAlignment.Top;
+            detailsHint.IsHitTestVisible = false;
+            detailsHint.Visibility = string.IsNullOrEmpty(entry.Details) ? Visibility.Visible : Visibility.Collapsed;
+            detailsBox.TextChanged += (_, _) =>
+                detailsHint.Visibility = string.IsNullOrEmpty(detailsBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+            detailsGrid.Children.Add(detailsBox);
+            detailsGrid.Children.Add(detailsHint);
+            fields!.Children.Add(detailsGrid);
+            Note(row.Project + (entry.Deadline != null ? "   ·   最终期限 " + entry.Deadline : ""));
+        }
+        else
+        {
+            Note(entry.Title, true);
+            Note(row.Project + (entry.Deadline != null ? "   ·   最终期限 " + entry.Deadline : ""));
+            if (entry.Details != "") Note(entry.Details);
+        }
         if (entry.Rule != null) Note("重复规则  " + entry.Rule + "。改期只调整本次安排。");
         var decoration = plugins.Decorate(row);
         if (decoration != null)
@@ -588,7 +642,7 @@ internal partial class Flyout
             }
             try
             {
-                var args = entry.Edit(value, timed, 4 - priority.SelectedIndex);
+                var args = entry.Edit(value, timed, 4 - priority.SelectedIndex, titleBox?.Text, detailsBox?.Text);
                 if (args.Count == 1) { Home(); return; }
                 _ = Run("item_update", args);
             }

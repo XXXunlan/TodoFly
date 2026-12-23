@@ -32,7 +32,7 @@ internal static partial class Tests
         Check(Rows(new(Sort: 1)).First(r => r.Group == 1).Item.Id == "all", "priority sorting");
         Check(Rows(new(Project: "b", Min: 3)).Single().Item.Id == "tom", "project & priority filters");
         var oldPrefs = JsonSerializer.Deserialize<Prefs>("""{"Count":false,"Days":3}""")!;
-        Check(oldPrefs.Scope == BadgeScope.TodayAndOverdue && !oldPrefs.Count && oldPrefs.Days == 3, "legacy tray preferences");
+        Check(oldPrefs.Scope == BadgeScope.TodayAndOverdue && !oldPrefs.Count && oldPrefs.Days == 3 && oldPrefs.EditContent, "legacy tray preferences");
         Check(oldPrefs.Grouping == DateGrouping.Recent && oldPrefs.Until == RangeEnd.Days && !oldPrefs.ShowProject, "legacy range preferences");
         var weeks = new Prefs(Until: RangeEnd.Sunday, Grouping: DateGrouping.Week);
         Check(weeks.Through(d) == d.Date && Rows(weeks).Count == 5, "Sunday includes today but not next Monday");
@@ -90,6 +90,15 @@ internal static partial class Tests
         var due = (Dictionary<string, object?>)recurring.Edit(d, true, 2)["due"]!;
         Check(due["string"]?.ToString() == "every day" && due["date"]!.ToString()!.EndsWith("Z"), "fixed timezone and recurrence retained");
         Check(utc.Edit(null, false, 2)["due"] == null, "clear date");
+        var titled = new Entry("t1", "原标题", "p", 2, Details: "第一行\n第二行");
+        Check(titled.Edit(null, false, 2, " 原标题 ", "第一行\r\n第二行").Count == 1, "unchanged title and CRLF details produce no update");
+        var renameOnly = titled.Edit(null, false, 2, "新标题\r\n副标题", "第一行\n第二行");
+        Check(renameOnly.Count == 2 && renameOnly["content"]?.ToString() == "新标题 副标题", "title edit only sends content");
+        var notesOnly = titled.Edit(null, false, 2, "原标题", "第一行\r\n第二行\r\n补充");
+        Check(notesOnly.Count == 2 && notesOnly["description"]?.ToString() == "第一行\n第二行\n补充", "details edit normalizes CRLF to LF");
+        bool emptyTitleThrew = false;
+        try { titled.Edit(null, false, 2, "   ", "备注"); } catch (InvalidOperationException) { emptyTitleThrew = true; }
+        Check(emptyTitleThrew, "reject blank task title");
         int placements = 0;
         foreach (double s in new[] { 1, 1.25, 1.5, 1.75, 2, 2.5 })
             foreach (int x in new[] { -2800, 0, 1600 })

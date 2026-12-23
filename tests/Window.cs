@@ -382,11 +382,55 @@ internal static partial class Tests
                 Click("添加  Enter"); await Task.Delay(380);
                 Check(api.Data.Items.ContainsKey("temp"), "quick add refresh");
                 Click("新增测试任务"); await Task.Delay(160);
+                var titleInput = Find<TextBox>(f).Single(x => AutomationProperties.GetName(x) == "任务标题");
+                var notesInput = Find<TextBox>(f).Single(x => AutomationProperties.GetName(x) == "任务备注");
+                titleInput.Text = "已修改的测试任务";
+                notesInput.Text = "补充一行备注";
                 Find<ComboBox>(f).Last().SelectedIndex = 0;
-                Change("temp", false, 4);
+                fake.Responses.Enqueue(() =>
+                {
+                    var body = fake.Bodies.Last();
+                    var m = System.Text.RegularExpressions.Regex.Match(body, "\"uuid\":\"([^\"]+)\"");
+                    var uuid = m.Groups[1].Value;
+                    return new(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(JsonSerializer.Serialize(new
+                        {
+                            sync_token = "t-edit-content",
+                            sync_status = new Dictionary<string, string> { { uuid, "ok" } },
+                            items = new[] { new { id = "temp", content = "已修改的测试任务", description = "补充一行备注", project_id = "a", priority = 4, due = new { date = DateTime.Today.ToString("yyyy-MM-dd") } } }
+                        }))
+                    };
+                });
                 Click("保存修改"); await Task.Delay(360);
-                Check(api.Data.Items["temp"].Priority == 4 && fake.Bodies.Last().Contains("item_update"), "editor update command");
-                var rowButton = Find<Button>(f).First(x => AutomationProperties.GetName(x) == "新增测试任务");
+                var updateCmd = fake.Bodies.Last().Split("commands=")[1];
+                using var cmdDoc = JsonDocument.Parse(updateCmd);
+                var cmdArgs = cmdDoc.RootElement[0].GetProperty("args");
+                Check(api.Data.Items["temp"].Priority == 4 && api.Data.Items["temp"].Title == "已修改的测试任务" && api.Data.Items["temp"].Details == "补充一行备注" &&
+                    cmdDoc.RootElement[0].GetProperty("type").GetString() == "item_update" &&
+                    cmdArgs.GetProperty("content").GetString() == "已修改的测试任务" &&
+                    cmdArgs.GetProperty("description").GetString() == "补充一行备注",
+                    "editor updates title, description, and priority");
+
+                // Disable EditContent in Settings -> Task tab -> detail view becomes read-only
+                Click("设置"); await Task.Delay(250);
+                Click("任务"); await Task.Delay(250);
+                var editToggle = Find<CheckBox>(f).Single(x => AutomationProperties.GetName(x) == "详情页允许修改任务内容");
+                Check(editToggle.IsChecked == true, "edit content toggle defaults to on");
+                editToggle.IsChecked = false;
+                Click("返回"); await Task.Delay(260);
+                Check(!Prefs.Load().EditContent, "edit content toggle off persisted");
+                Click("已修改的测试任务"); await Task.Delay(220);
+                Check(!Find<TextBox>(f).Any(x => AutomationProperties.GetName(x) is "任务标题" or "任务备注"), "detail hides content inputs when EditContent disabled");
+                Save(Capture(), "edit-readonly");
+                Click("返回"); await Task.Delay(200);
+                Click("设置"); await Task.Delay(220);
+                Click("任务"); await Task.Delay(220);
+                Find<CheckBox>(f).Single(x => AutomationProperties.GetName(x) == "详情页允许修改任务内容").IsChecked = true;
+                Click("返回"); await Task.Delay(220);
+                Check(Prefs.Load().EditContent, "edit content toggle re-enabled");
+
+                var rowButton = Find<Button>(f).First(x => AutomationProperties.GetName(x) == "已修改的测试任务");
                 var done = Find<Button>((DependencyObject)rowButton.Parent).First(x => AutomationProperties.GetName(x) == "完成任务");
                 int beforeUndo = fake.Bodies.Count;
                 done.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(950);
@@ -395,12 +439,12 @@ internal static partial class Tests
                 Save(Capture(), "undo");
                 Click("撤销完成"); await Task.Delay(350);
                 Check(Tip().EndsWith("14"), "undo restores account badge");
-                Check(Find<Button>(f).Any(x => AutomationProperties.GetName(x) == "新增测试任务") && fake.Bodies.Count == beforeUndo, "undo works without network");
+                Check(Find<Button>(f).Any(x => AutomationProperties.GetName(x) == "已修改的测试任务") && fake.Bodies.Count == beforeUndo, "undo works without network");
                 Change("temp", true, 4);
-                Circle("新增测试任务").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Circle("已修改的测试任务").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Task.Delay(7100);
                 Check(!api.Data.Items.ContainsKey("temp") && fake.Bodies.Count == beforeUndo + 1, "commit only once after 6 seconds");
-                Check(!Find<Button>(f).Any(x => AutomationProperties.GetName(x) == "新增测试任务"), "completed tile removed");
+                Check(!Find<Button>(f).Any(x => AutomationProperties.GetName(x) == "已修改的测试任务"), "completed tile removed");
                 Button Circle(string text)
                 {
                     var title = Find<Button>(f).First(x => AutomationProperties.GetName(x) == text);
