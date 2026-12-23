@@ -184,6 +184,7 @@ internal static partial class Tests
                     }
                     var shift = (TranslateTransform)((StackPanel)viewer.Content).RenderTransform;
                     Check(!Has("整理下周讲义") && !Has("查看更多任务") && !Has("收起延伸列表"), "seven-day default has no range controls");
+                    var kept = Find<Button>(f).Single(b => AutomationProperties.GetName(b) == "检查实验报告");
                     Wheel(-120); await Task.Delay(95);
                     if (SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
                         Check(shift.Y < -2 && shift.Y > -25, "a light scroll pulls the list");
@@ -194,6 +195,8 @@ internal static partial class Tests
                     Check(!Has("整理下周讲义") && shift.Y == 0, "reversal cancels pull");
                     if (Environment.GetCommandLineArgs().Contains("--preview"))
                     {
+                        viewer.IsHitTestVisible = false; // Keep the real pointer out of the synthetic preview.
+                        await Task.Delay(150);
                         var frames = new List<(long Ms, BitmapSource Shot)>();
                         var heights = new HashSet<double>();
                         var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -207,6 +210,7 @@ internal static partial class Tests
                             frames.Add((ms, Capture(1060)));
                             await Task.Delay(15);
                         }
+                        viewer.IsHitTestVisible = true;
                         Console.WriteLine($"Distinct panel heights during pull: {heights.Count}");
                         Directory.CreateDirectory(Path.Combine(folder, "pull"));
                         for (int i = 0; i < 60; i++)
@@ -218,6 +222,7 @@ internal static partial class Tests
                         Wheel(-360); await Task.Delay(460);
                     }
                     Check(Has("整理下周讲义") && !Has("期末复习计划") && shift.Y == 0, "one burst reveals one more week without chaining");
+                    Check(Find<Button>(f).Contains(kept), "adding a week keeps existing rows mounted");
                     await Reopen();
                     items.Remove("整理下周讲义");
                     Click("设置"); await Task.Delay(320);

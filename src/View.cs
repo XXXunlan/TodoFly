@@ -161,51 +161,7 @@ internal partial class Flyout
             }
             empty.Children.Add(Label(api.Data.Cursor == "*" ? "等待首次同步" : "当前范围内没有待办", 14, sub)); list.Children.Add(empty);
         }
-        int entering = 0;
-        foreach (var group in rows.GroupBy(r => r.Section))
-        {
-            var (label, icon) = AgendaDates.Heading(prefs.Grouping, minute.Date, through, group.Key);
-            var section = new StackPanel();
-            var heading = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(4, 10, 0, 6) };
-            var symbol = GroupIcon(icon);
-            symbol.Margin = new(0, 0, 7, 0);
-            heading.Children.Add(symbol);
-            heading.Children.Add(Label(label, 13, icon == 0 ? red : main, true));
-            var count = Label(group.Count().ToString(), 12, sub); count.Margin = new(7, 1, 0, 0); heading.Children.Add(count);
-            var header = new DockPanel();
-            PlaceIn(header, heading, Dock.Left);
-            if (prefs.Grouping == DateGrouping.Week && group.Key is >= 0 and <= 7)
-            {
-                var end = AgendaDates.Sunday(minute.Date.AddDays(group.Key));
-                if (end > through) end = through;
-                var until = Label($"截至周{AgendaDates.Weekday(end)}  {end.Month}月{end.Day}日", 12, sub);
-                until.HorizontalAlignment = HorizontalAlignment.Right;
-                until.Margin = new(0, 10, 6, 6);
-                header.Children.Add(until);
-            }
-            section.Children.Add(header);
-            if (revealAfter != null && group.All(row => row.Date?.Date > revealAfter))
-                Enter(section, 0, 6, 205);
-            var stack = new StackPanel();
-            foreach (var row in group.Take(icon == 4 && !allNoDate ? 3 : int.MaxValue))
-            {
-                var tile = TaskRow(row, section, stack.Children.Count > 0);
-                stack.Children.Add(tile);
-                if (revealAfter != null && row.Date?.Date > revealAfter && entering < 10)
-                    Enter(tile, 0, 10, 265, 18 + entering++ * 19);
-            }
-            if (icon == 4 && group.Count() > 3)
-            {
-                var expand = Tap(Label(allNoDate ? "收起" : "查看全部 " + group.Count() + " 项", 12, red), "展开或收起无日期列表", () =>
-                {
-                    allNoDate = !allNoDate; Home(true);
-                    if (!allNoDate) scroller.ScrollToTop();
-                }, 0, 30);
-                stack.Children.Add(expand);
-            }
-            var block = Box(stack, card, line); section.Children.Add(block); list.Children.Add(section);
-            if (icon == 4 && animateNoDate) Enter(section, 0, -9, 220);
-        }
+        AddSections(rows, revealAfter);
         animateNoDate = false;
         var quick = new DockPanel { Margin = new(5, 3, 6, 3) };
         var input = new TextBox
@@ -279,6 +235,54 @@ internal partial class Flyout
         Footer(outer);
         if (y > 0) scroller.ScrollToVerticalOffset(y);
         if (typing) { input.Focus(); input.CaretIndex = Math.Min(caret, input.Text.Length); }
+    }
+    void AddSections(IEnumerable<Row> entries, DateTime? revealAfter)
+    {
+        int entering = 0;
+        foreach (var group in entries.GroupBy(r => r.Section))
+        {
+            var (label, icon) = AgendaDates.Heading(prefs.Grouping, minute.Date, through, group.Key);
+            var section = new StackPanel();
+            var heading = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(4, 10, 0, 6) };
+            var symbol = GroupIcon(icon);
+            symbol.Margin = new(0, 0, 7, 0);
+            heading.Children.Add(symbol);
+            heading.Children.Add(Label(label, 13, icon == 0 ? red : main, true));
+            var count = Label(group.Count().ToString(), 12, sub); count.Margin = new(7, 1, 0, 0); heading.Children.Add(count);
+            var header = new DockPanel();
+            PlaceIn(header, heading, Dock.Left);
+            if (prefs.Grouping == DateGrouping.Week && group.Key is >= 0 and <= 7)
+            {
+                var end = AgendaDates.Sunday(minute.Date.AddDays(group.Key));
+                if (end > through) end = through;
+                var until = Label($"截至周{AgendaDates.Weekday(end)}  {end.Month}月{end.Day}日", 12, sub);
+                until.HorizontalAlignment = HorizontalAlignment.Right;
+                until.Margin = new(0, 10, 6, 6);
+                header.Children.Add(until);
+            }
+            section.Children.Add(header);
+            if (revealAfter != null && group.All(row => row.Date?.Date > revealAfter))
+                Enter(section, 0, 6, 205);
+            var stack = new StackPanel();
+            foreach (var row in group.Take(icon == 4 && !allNoDate ? 3 : int.MaxValue))
+            {
+                var tile = TaskRow(row, section, stack.Children.Count > 0);
+                stack.Children.Add(tile);
+                if (revealAfter != null && row.Date?.Date > revealAfter && entering < 10)
+                    Enter(tile, 0, 10, 265, 18 + entering++ * 19);
+            }
+            if (icon == 4 && group.Count() > 3)
+            {
+                var expand = Tap(Label(allNoDate ? "收起" : "查看全部 " + group.Count() + " 项", 12, red), "展开或收起无日期列表", () =>
+                {
+                    allNoDate = !allNoDate; Home(true);
+                    if (!allNoDate) scroller.ScrollToTop();
+                }, 0, 30);
+                stack.Children.Add(expand);
+            }
+            var block = Box(stack, card, line); section.Children.Add(block); list.Children.Add(section);
+            if (icon == 4 && animateNoDate) Enter(section, 0, -9, 220);
+        }
     }
     bool animateNoDate;
     Button UndatedButton()

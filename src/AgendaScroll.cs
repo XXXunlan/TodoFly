@@ -146,13 +146,28 @@ internal partial class Flyout
             return;
         }
         var previous = through;
+        var priorRows = rows;
         double y = scroller.VerticalOffset, displacement = pullOffset.Y, height = Height;
         extendedThrough = AgendaDates.Extend(prefs.Grouping, minute.Date, next);
         Recount();
-        Home(true, previous);
+        // Keep the old cards, focus and scroll position alive across a normal pull.
+        // Rebuild when replacing an empty state or updating a partial group.
+        if (priorRows.Count != 0 && rows.Count > priorRows.Count &&
+            rows[priorRows.Count].Section != priorRows[^1].Section &&
+            priorRows.SequenceEqual(rows.Take(priorRows.Count)) &&
+            (prefs.Grouping != DateGrouping.Recent || (previous - minute.Date).Days % 7 == 0) &&
+            (prefs.Grouping != DateGrouping.Week || previous.DayOfWeek == DayOfWeek.Sunday))
+        {
+            BeginNavigation(Page.Home);
+            if (Animate) resizingFrom = height;
+            AddSections(rows.Skip(priorRows.Count), previous);
+            EndNavigation();
+        }
+        else Home(true, previous);
         // Transfer the existing offset to the extended list without a frame at rest.
         SetDisplacement(displacement);
         if (y == 0 && Animate) scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+        layout.UpdateLayout();
         int ticket = scrollTicket;
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
         if (scrollTicket != ticket) return;
