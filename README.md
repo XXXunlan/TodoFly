@@ -59,6 +59,7 @@ Windows 11 上的轻量 Todoist 托盘组件。按 **Ctrl + Alt + J** 看一眼�
 TodoFly 支持通过独立插件目录（`%LOCALAPPDATA%\TodoFly\plugins\<插件ID>\`）动态挂载扩展功能，仅影响本机界面展示，不会修改云端任务或向云端写入额外备注。
 
 - **安装与卸载**：在「设置 › 插件」点击「加载插件 (选择 plugin.json)…」，或直接将包含 `plugin.json` 与入口 `.dll` 的文件夹放入插件目录；点击插件卡片右下角「卸载」即可立即卸载并清理本机插件目录。
+- **一键联动清华作业清单**：安装 [THU-Homework](https://github.com/XXXunlan/THU-Homework) 0.7.0+ Edge 扩展后，直接点击扩展页的「一键联动 TodoFly」（通过 `todofly://link?ext=...` 唤起确认页），或在「设置 › 插件 › 联动清华作业清单…」中选择扩展目录。确认后 TodoFly 会从 GitHub Release 下载并严格校验 SHA-256，自动安装插件与本机桥接程序，并可自动查找或新建私人项目「课程作业」。
 - **即时开关**：关闭插件开关后，任务行与详情页的扩展按钮立即隐藏并恢复默认优先级标识，无需重启 TodoFly。
 - **安全与隔离**：插件通过可回收的 `AssemblyLoadContext` 从内存加载（不锁定磁盘文件），异常不会影响主程序；插件跳转默认只允许 HTTPS。清华作业插件可额外打开 Tyche OJ 的 HTTP 作业页，主程序严格校验固定地址、端口、路径和两个数字编号。
 - **开发接口**：公共接口定义在 `sdk/TodoFly.Plugins`（安装版位于 `%LOCALAPPDATA%\Programs\TodoFly\sdk\TodoFly.Plugins.dll`），实现 `ITodoFlyPlugin` 即可按任务自定义隐藏优先级、行内快捷按钮、详情页跳转入口以及手动刷新（↻ / F5）联动钩子。

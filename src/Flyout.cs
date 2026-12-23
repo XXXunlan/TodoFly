@@ -28,8 +28,10 @@ internal partial class Flyout : Window
     string editId = "";
     long lastBlur;
     long trayRefreshAt;
-    enum Page { Home, Settings, Edit }
+    enum Page { Home, Settings, Edit, Link }
     Page page;
+    internal string? PendingLinkExtId;
+    internal Func<ThuLinkOptions, Action<string>, Task<ThuLinkResult>>? ThuLinkRunner;
     List<Row> rows = [];
     List<Row> noDate = [];
     bool allNoDate;
@@ -84,13 +86,20 @@ internal partial class Flyout : Window
         clock.Tick += (_, _) => Tick();
     }
 
-    public void Start(bool silent)
+    public void Start(bool silent, string? pendingExtId = null)
     {
         new WindowInteropHelper(this).EnsureHandle();
         hotOk = Win.Bind(hwnd, prefs.Hotkey, hotId);
         Recount();
         clock.Start();
-        if (!silent || !api.Connected) Dispatcher.InvokeAsync(() => { if (!api.Connected) Connect(); else Reveal(); });
+        PendingLinkExtId = pendingExtId;
+        if (!silent || !api.Connected || pendingExtId != null)
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!api.Connected) Connect();
+                else if (PendingLinkExtId != null) { var id = PendingLinkExtId; PendingLinkExtId = null; OpenThuLink(id, fromProtocol: true); }
+                else Reveal();
+            });
         if (api.Connected) _ = Run();
     }
     public void Cleanup()
@@ -201,6 +210,14 @@ internal partial class Flyout : Window
         motion.BeginAnimation(TranslateTransform.YProperty, null);
         Recount();
         plugins.Sync(prefs.DisabledPluginSet());
+        if (PendingLinkExtId != null && api.Connected)
+        {
+            var id = PendingLinkExtId;
+            PendingLinkExtId = null;
+            OpenThuLink(id, fromProtocol: true);
+            showing = false;
+            return;
+        }
         if (settings) Settings(); else Home();
         showing = false;
         if (!IsVisible) Show();

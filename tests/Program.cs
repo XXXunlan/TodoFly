@@ -39,12 +39,28 @@ internal static partial class Tests
                 }
                 return 0;
             }
+            if (args.Contains("--check-release"))
+            {
+                var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TodoFly-LiveCheck-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    var res = ThuLink.DownloadAndInstallAsync(
+                        new ThuLinkOptions("abcdefghijklmnopabcdefghijklmnop", false, null),
+                        msg => Console.WriteLine(msg),
+                        localAppData: System.IO.Path.Combine(tmp, "local"),
+                        pluginsRoot: System.IO.Path.Combine(tmp, "plugins"),
+                        registerInRegistry: false).GetAwaiter().GetResult();
+                    Console.WriteLine($"LIVE_CHECK_OK plugin={res.PluginVersion} host={res.HostVersion}");
+                    return 0;
+                }
+                finally { try { if (System.IO.Directory.Exists(tmp)) System.IO.Directory.Delete(tmp, true); } catch { } }
+            }
             if (args.Contains("--icon")) return ExportIcon();
             if (args.Contains("--shell")) return Shell();
             if (args.Contains("--ui-plugins")) return PluginUI();
             if (args.Contains("--ui")) return UI();
             if (args.Contains("--live")) Live(args.Contains("--write")).GetAwaiter().GetResult();
-            else { Offline().GetAwaiter().GetResult(); Dates().GetAwaiter().GetResult(); Plugins(); }
+            else { Offline().GetAwaiter().GetResult(); Dates().GetAwaiter().GetResult(); Plugins(); ThuLinkTests().GetAwaiter().GetResult(); }
             Console.WriteLine("Passed " + passed);
             return 0;
         }

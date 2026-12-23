@@ -6,7 +6,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Xunlan")]
 [assembly: AssemblyProduct("TodoFly")]
 class Setup
@@ -17,6 +17,7 @@ class Setup
     static string Link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"TodoFly.lnk");
     const string Apps=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\TodoFly";
     const string Run=@"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string Protocol=@"Software\Classes\todofly";
     static void Stop()
     {
         foreach(var p in Process.GetProcessesByName("TodoFly"))
@@ -65,6 +66,7 @@ class Setup
             foreach(string file in new[]{"account.dat","cache.dat","prefs.dat","undo.dat"})File.Delete(Path.Combine(data,file));
             foreach(string dir in new[]{data,Root})if(Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length==0)Directory.Delete(dir);
             Registry.CurrentUser.DeleteSubKey(Apps,false);
+            Registry.CurrentUser.DeleteSubKeyTree(Protocol,false);
             MessageBox.Show("TodoFly 已卸载。","TodoFly");
 #else
             bool first=!File.Exists(App);
@@ -89,6 +91,11 @@ class Setup
                 key.SetValue("NoModify",1);key.SetValue("NoRepair",1);
             }
             if(first)using(var run=Registry.CurrentUser.CreateSubKey(Run))run.SetValue("TodoFly","\""+App+"\" --silent");
+            using(var proto=Registry.CurrentUser.CreateSubKey(Protocol)){
+                proto.SetValue("","URL:TodoFly Protocol");
+                proto.SetValue("URL Protocol","");
+                using(var cmd=proto.CreateSubKey(@"shell\open\command"))cmd.SetValue("","\""+App+"\" \"%1\"");
+            }
             Process.Start(App,silent?"--silent":"");
 #endif
             return 0;

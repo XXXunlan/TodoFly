@@ -91,6 +91,57 @@ internal sealed class Sync
         var result = await Request(() => Web.Post(token, "tasks/quick", JsonContent.Create(new { text, auto_reminder = true })), false);
         return result.GetProperty("id").ToString();
     }
+
+    public async Task<string?> FindPrivateProjectIdAsync(string name)
+    {
+        string? cursor = null;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int page = 0; page < 50; page++)
+        {
+            var path = "projects?limit=200" + (cursor == null ? "" : "&cursor=" + Uri.EscapeDataString(cursor));
+            var root = await Request(() =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, path);
+                req.Headers.Authorization = new("Bearer", token);
+                return req;
+            }, true).ConfigureAwait(false);
+            var rows = root.ValueKind == JsonValueKind.Array
+                ? root
+                : root.TryGetProperty("results", out var r) && r.ValueKind == JsonValueKind.Array ? r : default;
+            if (rows.ValueKind != JsonValueKind.Array) throw new ApiFailure("项目列表格式异常");
+            foreach (var p in rows.EnumerateArray())
+            {
+                if (p.ValueKind != JsonValueKind.Object) continue;
+                var pname = p.TryGetProperty("name", out var n) ? n.GetString()?.Trim() : null;
+                var shared = p.TryGetProperty("is_shared", out var sh) ? sh.ValueKind == JsonValueKind.True
+                    : p.TryGetProperty("shared", out var sh2) && sh2.ValueKind == JsonValueKind.True;
+                var archived = p.TryGetProperty("is_archived", out var ar) && ar.ValueKind == JsonValueKind.True;
+                var deleted = p.TryGetProperty("is_deleted", out var dl) && dl.ValueKind == JsonValueKind.True;
+                var inbox = (p.TryGetProperty("inbox_project", out var ib) && ib.ValueKind == JsonValueKind.True) ||
+                    (p.TryGetProperty("is_inbox_project", out var ib2) && ib2.ValueKind == JsonValueKind.True);
+                if (!shared && !archived && !deleted && !inbox && string.Equals(pname, name, StringComparison.Ordinal))
+                {
+                    var id = p.TryGetProperty("id", out var idEl) ? idEl.ToString() : "";
+                    if (!string.IsNullOrEmpty(id)) return id;
+                }
+            }
+            cursor = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("next_cursor", out var nc) && nc.ValueKind == JsonValueKind.String
+                ? nc.GetString() : null;
+            if (string.IsNullOrEmpty(cursor)) break;
+            if (!seen.Add(cursor)) break;
+        }
+        return null;
+    }
+
+    public async Task<string> CreatePrivateProjectAsync(string name)
+    {
+        var data = await Request(() => Web.Post(token, "projects", JsonContent.Create(new { name })), false).ConfigureAwait(false);
+        var id = data.TryGetProperty("id", out var idEl) ? idEl.ToString() : "";
+        var shared = data.TryGetProperty("is_shared", out var sh) ? sh.ValueKind == JsonValueKind.True
+            : data.TryGetProperty("shared", out var sh2) && sh2.ValueKind == JsonValueKind.True;
+        if (string.IsNullOrEmpty(id) || shared) throw new ApiFailure("新建私人项目返回异常");
+        return id;
+    }
     public async Task<int> FillDates(Func<string, bool> excluded)
     {
         // Re-evaluate after each delta so remote edits and completed tasks win.

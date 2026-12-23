@@ -293,6 +293,21 @@ internal partial class Flyout
             }
             Caption("插件管理");
             StartCard();
+            var linkStatus = ThuLink.InspectStatus(plugins);
+            var linkRow = new StackPanel { Margin = new(0, 2, 0, 2) };
+            var linkSummary = linkStatus switch
+            {
+                { PluginInstalled: true, HostRegistered: true, BridgeOnline: true } => "已联动 · Edge 扩展在线",
+                { PluginInstalled: true, HostRegistered: true } => "已联动 · 等待 Edge 连接",
+                { PluginInstalled: true } => $"插件 v{linkStatus.PluginVersion} 已安装 · 尚未联动 Edge 桥接",
+                _ => "自动下载校验插件与本机桥接，免敲命令"
+            };
+            var linkLabelPanel = new StackPanel { Margin = new(0, 4, 0, 4) };
+            linkLabelPanel.Children.Add(Label("联动清华作业清单 (Edge 扩展)…", 13, main));
+            linkLabelPanel.Children.Add(Label(linkSummary, 11.5, linkStatus.BridgeOnline ? Ink(dark ? "7BD4B5" : "188667") : sub));
+            linkRow.Children.Add(Tap(linkLabelPanel, "联动清华作业清单", () => OpenThuLink(), 0, 48));
+            fields!.Children.Add(linkRow);
+            Separator();
             fields!.Children.Add(Tap(Label("加载插件 (选择 plugin.json)…", 13, main), "加载插件", () =>
             {
                 modal = true;
@@ -528,5 +543,180 @@ internal partial class Flyout
         PlaceIn(actions, deleteWrap, Dock.Left);
         actions.Children.Add(Primary("保存修改", Save));
         Footer(actions);
+    }
+
+    internal void OpenThuLink(string? initialExtId = null, bool fromProtocol = false)
+    {
+        if (!IsVisible)
+        {
+            Win.GetCursorPos(out var point);
+            var (display, _) = Win.Display(point);
+            anchor = Win.IconRect(hwnd)?.Center ?? new Win.Pt(display.Work.Right - 130, display.Work.Bottom);
+            closing = false;
+            frame.BeginAnimation(OpacityProperty, null);
+            motion.BeginAnimation(TranslateTransform.YProperty, null);
+            Show();
+            Win.SetForegroundWindow(hwnd);
+            Activate();
+        }
+        info = "";
+        alert = "";
+        var cur = ThuLink.InspectStatus(plugins);
+        var bar = Begin(Page.Link, "联动清华作业清单");
+        _ = bar;
+
+        if (fromProtocol)
+        {
+            var banner = Box(new StackPanel { Margin = new(10, 8, 10, 8) }, Ink(dark ? "28466C" : "EAF3FF"), Ink(dark ? "4B7BB5" : "C4DDFB"));
+            ((StackPanel)banner.Child).Children.Add(Label("收到来自 Edge 扩展的联动请求，请核对下方扩展 ID 后点击「确认联动」。", 12.5, Ink(dark ? "DCEBFF" : "1D4E89")));
+            ((TextBlock)((StackPanel)banner.Child).Children[0]).TextWrapping = TextWrapping.Wrap;
+            banner.Margin = new(0, 6, 0, 4);
+            list.Children.Add(banner);
+        }
+
+        Caption("当前状态");
+        StartCard();
+        var stateLine = Label(
+            $"插件：{(cur.PluginInstalled ? $"v{cur.PluginVersion}（{(cur.PluginEnabled ? "已启用" : "已停用")}）" : "未安装")}   ·   桥接：{(cur.HostRegistered ? (cur.BridgeOnline ? "已连接" : "已注册") : "未配置")}",
+            12.5, sub);
+        stateLine.Margin = new(7, 8, 7, 8);
+        stateLine.TextWrapping = TextWrapping.Wrap;
+        fields!.Children.Add(stateLine);
+
+        Caption("Edge 扩展标识");
+        StartCard();
+        var extInput = new TextBox
+        {
+            Text = initialExtId ?? cur.RegisteredExtensionId ?? "",
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Margin = new(7, 8, 7, 4),
+            Height = 32,
+            MaxLength = 64,
+            FontFamily = new("Consolas, Segoe UI Variable Text")
+        };
+        System.Windows.Automation.AutomationProperties.SetName(extInput, "Edge 扩展 ID");
+        fields!.Children.Add(extInput);
+        var pickRow = new DockPanel { Margin = new(7, 2, 7, 8) };
+        var pickBtn = Tap(Label("选择扩展目录…", 12.5, Ink(dark ? "82B4FF" : "1D63D5")), "选择 THU-Homework 或 extension 目录", () =>
+        {
+            modal = true;
+            var folderDlg = new OpenFolderDialog { Title = "选择 THU-Homework 解压目录或其中的 extension 文件夹" };
+            bool? ok = folderDlg.ShowDialog(this);
+            modal = false;
+            if (ok != true) return;
+            try
+            {
+                extInput.Text = ThuLink.ComputeExtensionId(folderDlg.FolderName);
+                alert = "";
+                info = "已根据目录路径计算扩展 ID";
+                Status();
+            }
+            catch (Exception ex) { Message(ex.Message); }
+        }, 116, 28);
+        PlaceIn(pickRow, pickBtn, Dock.Right);
+        var hint = Label("扩展内点一键联动可自动填入", 11.5, sub);
+        hint.VerticalAlignment = VerticalAlignment.Center;
+        pickRow.Children.Add(hint);
+        fields!.Children.Add(pickRow);
+
+        Caption("Todoist 同步方式");
+        StartCard();
+        var bindRadio = new RadioButton
+        {
+            GroupName = "ThuLinkMode",
+            Content = $"绑定私人项目「{ThuLink.HomeworkProjectName}」（不存在时自动新建）",
+            IsChecked = api.Connected,
+            IsEnabled = api.Connected,
+            Foreground = main,
+            Margin = new(7, 8, 7, 4)
+        };
+        var bridgeOnlyRadio = new RadioButton
+        {
+            GroupName = "ThuLinkMode",
+            Content = "仅启用直达提交页和 F5 刷新（保持扩展内直连）",
+            IsChecked = !api.Connected,
+            Foreground = main,
+            Margin = new(7, 4, 7, 8)
+        };
+        fields!.Children.Add(bindRadio);
+        Separator();
+        fields!.Children.Add(bridgeOnlyRadio);
+
+        Note("确认后将从 GitHub 最新 Release 下载插件与本机桥接程序，严格校验 SHA-256，仅写入当前用户目录和 Edge 本机通信注册项。");
+
+        var footer = new DockPanel();
+        Button? confirmBtn = null;
+        bool linking = false;
+        async void Confirm()
+        {
+            if (linking) return;
+            var raw = (extInput.Text ?? "").Trim();
+            if (raw.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase))
+            {
+                raw = raw["chrome-extension://".Length..].TrimEnd('/');
+            }
+            raw = raw.ToLowerInvariant();
+            if (!ThuLink.IsValidExtensionId(raw))
+            {
+                Message("请输入有效的 32 位 Edge 扩展 ID（a–p）或选择扩展目录");
+                return;
+            }
+            bool bindProject = bindRadio.IsChecked == true && api.Connected;
+            linking = true;
+            confirmBtn!.IsEnabled = false;
+            alert = "";
+            info = "正在准备联动…";
+            Status();
+            try
+            {
+                string? projectId = null;
+                if (bindProject)
+                {
+                    info = $"正在检查私人项目「{ThuLink.HomeworkProjectName}」…";
+                    Status();
+                    projectId = await api.FindPrivateProjectIdAsync(ThuLink.HomeworkProjectName);
+                    if (projectId == null)
+                    {
+                        info = $"正在新建私人项目「{ThuLink.HomeworkProjectName}」…";
+                        Status();
+                        projectId = await api.CreatePrivateProjectAsync(ThuLink.HomeworkProjectName);
+                    }
+                }
+                var opts = new ThuLinkOptions(raw, bindProject, projectId);
+                Action<string> progress = text => Dispatcher.InvokeAsync(() => { if (linking) { info = text; Status(); } });
+                var res = ThuLinkRunner != null
+                    ? await ThuLinkRunner(opts, progress)
+                    : await ThuLink.DownloadAndInstallAsync(opts, progress, cancellationToken: lifetime.Token);
+
+                plugins.Sync(prefs.DisabledPluginSet());
+                var nextPrefs = prefs.WithPluginEnabled(ThuLink.PluginId, true);
+                nextPrefs.Save();
+                prefs = nextPrefs;
+                plugins.SetEnabled(ThuLink.PluginId, true);
+
+                var latest = ThuLink.InspectStatus(plugins);
+                stateLine.Text = $"插件：v{res.PluginVersion ?? latest.PluginVersion ?? "?"}（已启用）   ·   桥接：{(latest.BridgeOnline ? "已连接" : "已注册")}";
+                extInput.Text = raw;
+                alert = "";
+                info = latest.BridgeOnline ? "已完成联动并连接 Edge 扩展" : "已完成联动，切回 Edge 即可自动连接";
+                Status();
+            }
+            catch (Exception ex)
+            {
+                Message(ex is ApiFailure or InvalidOperationException ? ex.Message : "联动失败，请检查网络或权限");
+            }
+            finally
+            {
+                linking = false;
+                if (confirmBtn != null) confirmBtn.IsEnabled = true;
+            }
+        }
+        confirmBtn = Primary("确认联动", Confirm);
+        PlaceIn(footer, confirmBtn, Dock.Right);
+        status = Label("", 12, sub);
+        status.Margin = new(0, 0, 8, 0);
+        footer.Children.Add(status);
+        Footer(footer);
+        Fit();
     }
 }

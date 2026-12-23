@@ -571,7 +571,7 @@ internal static partial class Tests
                         });
 
                         Click("刷新  F5");
-                        await Task.Delay(700);
+                        await Task.Delay(900);
                         await bridgeTask;
                         Check(bridgeCalled, "clicking TodoFly refresh triggers THU-Homework bridge");
                         Check(Find<Button>(f).Any(b => AutomationProperties.GetName(b) == "去提交：微积分｜新发布作业"), "newly synced homework renders immediately after unified refresh");
@@ -611,6 +611,37 @@ internal static partial class Tests
                         Environment.SetEnvironmentVariable("THU_HOMEWORK_BRIDGE_PIPE", prevPipe);
                     }
                 }
+
+                // Verify one-click THU-Homework link confirmation page in light & dark mode (mocked runner)
+                ThuLinkOptions? capturedLink = null;
+                f.ThuLinkRunner = (opts, progress) =>
+                {
+                    capturedLink = opts;
+                    progress("已完成校验");
+                    return Task.FromResult(new ThuLinkResult(opts.ExtensionId, "1.2.0", "0.7.0", opts.ProjectId, true));
+                };
+                typeof(Flyout).GetField("prefs", flags)!.SetValue(f, new Prefs(Theme: 1));
+                f.OpenThuLink("abcdefghijklmnopabcdefghijklmnop", fromProtocol: true);
+                await Task.Delay(250);
+                SavePng("link-light");
+                Check(Find<TextBlock>(f).Any(t => t.Text.Contains("来自 Edge 扩展的联动请求")), "protocol link banner shown");
+                fake.Responses.Enqueue(() => new(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new
+                    {
+                        results = new[] { new { id = "hw100", name = "课程作业", is_shared = false, is_archived = false, is_deleted = false } }
+                    }))
+                });
+                Click("确认联动");
+                await Task.Delay(500);
+                var stText = ((TextBlock?)typeof(Flyout).GetField("status", flags)!.GetValue(f))?.Text ?? "<null>";
+                Check(capturedLink != null && capturedLink.ExtensionId == "abcdefghijklmnopabcdefghijklmnop" && capturedLink.ProjectId == "hw100",
+                    $"confirm link triggers runner (captured={capturedLink?.ExtensionId ?? "<null>"}, proj={capturedLink?.ProjectId ?? "<null>"}, status={stText})");
+                typeof(Flyout).GetField("prefs", flags)!.SetValue(f, new Prefs(Theme: 2));
+                f.OpenThuLink("abcdefghijklmnopabcdefghijklmnop", fromProtocol: true);
+                await Task.Delay(250);
+                SavePng("link-dark");
+                f.ThuLinkRunner = null;
 
                 code = 0;
             }

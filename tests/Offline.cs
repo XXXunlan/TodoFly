@@ -12,7 +12,7 @@ internal static partial class Tests
         public List<string> Bodies = new();
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Bodies.Add(WebUtility.UrlDecode(await request.Content!.ReadAsStringAsync()));
+            Bodies.Add(request.Content == null ? "" : WebUtility.UrlDecode(await request.Content.ReadAsStringAsync()));
             return Responses.Dequeue()();
         }
     }
