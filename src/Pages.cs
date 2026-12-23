@@ -87,10 +87,44 @@ internal partial class Flyout
         list.Children.Add(text); return text;
     }
 
+    bool ApplySetting(Prefs next)
+    {
+        if (next == prefs) return true;
+        var previous = prefs;
+        bool rebind = next.Hotkey != previous.Hotkey;
+        int newId = hotId == 17 ? 18 : 17;
+        if (rebind && !Win.Bind(hwnd, next.Hotkey, newId))
+        {
+            Message("快捷键无效或已被占用，请更换");
+            return false;
+        }
+        try { next.Save(); }
+        catch
+        {
+            if (rebind) Win.UnregisterHotKey(hwnd, newId);
+            Message("无法保存设置，请检查本地权限");
+            return false;
+        }
+        if (rebind) { Win.UnregisterHotKey(hwnd, hotId); hotId = newId; hotOk = true; }
+        prefs = next;
+        info = alert = "";
+        if (next.Until != previous.Until || next.Days != previous.Days || next.Grouping != previous.Grouping)
+            extendedThrough = null;
+        Recount();
+        Status();
+        if (previous.Glass != next.Glass) ApplyTheme();
+        if (!previous.AutoDates && next.AutoDates) _ = Run();
+        return true;
+    }
+
     internal void Settings()
     {
         info = "";
         var top = Begin(Page.Settings, "设置");
+        status = Label("", 12, sub);
+        status.HorizontalAlignment = HorizontalAlignment.Right;
+        status.Margin = new(8, 0, 7, 0);
+        top.Children.Add(status);
         var pages = new[] { new StackPanel(), new StackPanel(), new StackPanel(), new StackPanel() };
         var tabs = new Grid { Height = 38, Margin = new(0, 4, 0, 2) };
         var slider = Box(new Border(), card, line, 7);
@@ -147,15 +181,15 @@ internal partial class Flyout
         ];
         int preset = Array.FindIndex(ranges, r => r.End == prefs.Until && (r.End != RangeEnd.Days || r.Days == prefs.Days));
         var days = Choice("显示范围", ranges.Select(r => r.Name).ToArray(), preset < 0 ? ranges.Length - 1 : preset);
-        var custom = new TextBox { Text = (prefs.Days is >= 1 and <= 365 ? prefs.Days : 7).ToString(),
+        var custom = new TextBox { Text = preset < 0 ? prefs.Days.ToString() : "",
             VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "从明天起再显示 1 至 365 天" };
         Field("自定义天数", custom);
         var customRow = fields!.Children[^1];
         var customLine = fields.Children[^2];
-        void UpdateRange() => customLine.Visibility = customRow.Visibility =
-            days.SelectedIndex == ranges.Length - 1 ? Visibility.Visible : Visibility.Collapsed;
-        days.SelectionChanged += (_, _) => UpdateRange();
-        UpdateRange();
+        var rangeHint = Label("请输入 1 至 365 的天数", 12, sub);
+        rangeHint.Margin = new(7, 0, 7, 7);
+        rangeHint.HorizontalAlignment = HorizontalAlignment.Right;
+        fields.Children.Add(rangeHint);
         var grouping = Choice("日期分组", ["近期优先", "按周 · 周一至周日", "按天", "按月"], (int)prefs.Grouping);
         var sort = Choice("组内排序", ["截止时间", "优先级", "所属项目"], prefs.Sort);
         var priority = Choice("优先级", ["全部优先级", "P1 至 P3", "P1 和 P2", "仅 P1"], prefs.Min - 1);
@@ -415,46 +449,92 @@ internal partial class Flyout
         Separator(); fields!.Children.Add(Tap(Label("查看更新  ↗", 13, sub), "查看更新", () => Web.Open("https://github.com/XXXunlan/TodoFly/releases/latest"), 0, 39));
         Separator(); fields!.Children.Add(Tap(Label("退出 TodoFly", 13, red), "退出 TodoFly", Quit, 0, 39));
         pagePane = null;
-        ShowTab(0, false);
-        void Save()
+        // Apply only the changed field. An unfinished number or a conflicting
+        // shortcut should never prevent another preference from being saved.
+        bool Current() => page == Page.Settings && list.Children.Contains(panes);
+        void WatchChoice(ComboBox control, Func<int, Prefs> update, Action? applied = null)
         {
-            var range = ranges[days.SelectedIndex];
-            int span = range.Days ?? 7;
-            if (days.SelectedIndex == ranges.Length - 1 &&
-                (!int.TryParse(custom.Text, out span) || span is < 1 or > 365))
+            int last = control.SelectedIndex;
+            control.SelectionChanged += (_, _) =>
             {
-                ShowTab(1, false); custom.Focus(); custom.SelectAll(); custom.BringIntoView();
-                Message("请输入 1 至 365 的天数"); return;
-            }
-            var text = hot.Text.Trim();
-            bool rebind = text != prefs.Hotkey || !hotOk;
-            int next = hotId == 17 ? 18 : 17;
-            if (rebind && !Win.Bind(hwnd, text, next)) { Message("快捷键无效或已被占用，请更换"); return; }
-            var opt = prefs with
-            {
-                Interval = times[sync.SelectedIndex], Theme = theme.SelectedIndex, Days = span, Until = range.End,
-                Grouping = (DateGrouping)grouping.SelectedIndex, ShowProject = showProject.IsChecked == true,
-                Sort = sort.SelectedIndex, Min = priority.SelectedIndex + 1, Project = projects[project.SelectedIndex].Key,
-                Hotkey = text, Glass = glass.IsChecked == true, Count = count.IsChecked == true,
-                AutoDates = auto.IsChecked == true, Scope = scopes[scope.SelectedIndex]
+                int value = control.SelectedIndex;
+                if (value < 0 || last == value || !Current()) return;
+                if (!ApplySetting(update(value))) { control.SelectedIndex = last; return; }
+                last = value;
+                applied?.Invoke();
             };
-            try
-            {
-                if (Win.Startup != startup.IsChecked) Win.SetStartup(startup.IsChecked == true);
-                opt.Save();
-            }
-            catch { if (rebind) Win.UnregisterHotKey(hwnd, next); Message("无法保存设置，请检查本地权限"); return; }
-            if (rebind) { Win.UnregisterHotKey(hwnd, hotId); hotId = next; hotOk = true; }
-            bool checkDates = !prefs.AutoDates && opt.AutoDates;
-            extendedThrough = null;
-            prefs = opt; info = alert = ""; Recount(); Home();
-            if (checkDates) _ = Run();
         }
-        var bottom = new DockPanel { Margin = new(3, 0, 0, 0) };
-        var save = Primary("保存设置", Save);
-        PlaceIn(bottom, save, Dock.Right);
-        status = Label("", 12, sub); status.Margin = new(0, 0, 6, 0); bottom.Children.Add(status);
-        Footer(bottom);
+        void WatchToggle(CheckBox control, Func<bool, Prefs> update)
+        {
+            bool last = control.IsChecked == true;
+            void Changed(object sender, RoutedEventArgs e)
+            {
+                bool value = control.IsChecked == true;
+                if (last == value || !Current()) return;
+                if (ApplySetting(update(value))) last = value;
+                else control.IsChecked = last;
+            }
+            control.Checked += Changed;
+            control.Unchecked += Changed;
+        }
+        WatchChoice(sync, i => prefs with { Interval = times[i] });
+        WatchChoice(theme, i => prefs with { Theme = i }, () =>
+        {
+            // Rebuild the themed brushes after the combo box has closed.
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!Current() || closing) return;
+                var offset = scroller.VerticalOffset;
+                Settings();
+                scroller.ScrollToVerticalOffset(offset);
+            }, DispatcherPriority.Loaded);
+        });
+        WatchToggle(glass, value => prefs with { Glass = value });
+        WatchToggle(count, value => prefs with { Count = value });
+        WatchChoice(scope, i => prefs with { Scope = scopes[i] });
+        WatchChoice(grouping, i => prefs with { Grouping = (DateGrouping)i });
+        WatchChoice(sort, i => prefs with { Sort = i });
+        WatchChoice(priority, i => prefs with { Min = i + 1 });
+        WatchChoice(project, i => prefs with { Project = projects[i].Key });
+        WatchToggle(showProject, value => prefs with { ShowProject = value });
+        WatchToggle(auto, value => prefs with { AutoDates = value });
+        WatchChoice(days, i => i == ranges.Length - 1 ? prefs :
+            prefs with { Until = ranges[i].End, Days = ranges[i].Days ?? 7 });
+        void UpdateRange()
+        {
+            bool manual = days.SelectedIndex == ranges.Length - 1;
+            customLine.Visibility = customRow.Visibility = manual ? Visibility.Visible : Visibility.Collapsed;
+            bool valid = int.TryParse(custom.Text, out int n) && n is >= 1 and <= 365;
+            rangeHint.Visibility = manual && !valid ? Visibility.Visible : Visibility.Collapsed;
+            rangeHint.Foreground = custom.Text.Length == 0 ? sub : red;
+            if (manual && valid && Current() && !ApplySetting(prefs with { Until = RangeEnd.Days, Days = n }))
+            {
+                rangeHint.Text = "未能保存天数";
+                rangeHint.Foreground = red;
+                rangeHint.Visibility = Visibility.Visible;
+            }
+            else rangeHint.Text = "请输入 1 至 365 的天数";
+        }
+        UpdateRange();
+        days.SelectionChanged += (_, _) => { UpdateRange(); Fit(); };
+        custom.TextChanged += (_, _) => { UpdateRange(); Fit(); };
+        hot.TextChanged += (_, _) =>
+        {
+            if (Current() && hot.Text != prefs.Hotkey && !ApplySetting(prefs with { Hotkey = hot.Text }))
+                hot.Text = prefs.Hotkey;
+        };
+        void StartupChanged(object sender, RoutedEventArgs e)
+        {
+            if (!Current()) return;
+            bool on = startup.IsChecked == true;
+            if (on == Win.Startup) return;
+            try { Win.SetStartup(on); info = alert = ""; Status(); }
+            catch { startup.IsChecked = !on; Message("无法更改登录启动设置"); }
+        }
+        startup.Checked += StartupChanged;
+        startup.Unchecked += StartupChanged;
+        ShowTab(0, false);
+        Footer();
     }
 
     double detailReturnOffset;

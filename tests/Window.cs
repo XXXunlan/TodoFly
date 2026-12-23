@@ -226,15 +226,30 @@ internal static partial class Tests
                     await Reopen();
                     items.Remove("整理下周讲义");
                     Click("设置"); await Task.Delay(320);
+                    Check(!Has("保存设置"), "settings have no save button");
+                    var shortcut = Find<TextBox>(f).Single(t => AutomationProperties.GetName(t) == "全局快捷键");
+                    shortcut.Text = "InvalidKey";
+                    Check(shortcut.Text == "" && Prefs.Load().Hotkey == "", "invalid shortcut restores the last working value");
+                    var directory = Vault.Home;
+                    try
+                    {
+                        Vault.Home = Vault.FileFor("prefs.dat"); // An existing file cannot be a settings directory.
+                        Choice("托盘计数范围").SelectedItem = "全部未完成任务";
+                        Check(Choice("托盘计数范围").Text == "今天及逾期", "failed write rolls the picker back");
+                    }
+                    finally { Vault.Home = directory; }
                     Choice("托盘计数范围").SelectedItem = "当前面板";
+                    Check(Prefs.Load().Scope == BadgeScope.Panel && Tip().Contains("当前面板"), "badge changes before leaving settings");
                     Click("任务"); await Task.Delay(280);
                     Choice("日期分组").SelectedItem = "按周 · 周一至周日";
                     Choice("显示范围").SelectedItem = "截至本周日";
                     await Shot("agenda-preferences");
-                    Click("保存设置"); await Shot("agenda-week");
                     Check(Prefs.Load().Until == RangeEnd.Sunday && Prefs.Load().Grouping == DateGrouping.Week, "week settings persisted");
+                    Click("返回"); await Shot("agenda-week");
                     Check(Has("提交小组作业") && !Has("课程展示彩排") && !Has("查看更多任务"), "weekly boundary without a footer button");
-                    Check(!Find<TextBlock>(f).Any(t => t.Text == "课程作业") && Find<TextBlock>(f).Any(t => t.Text.Contains("周日")), "compact weekday captions");
+                    Check(!Find<TextBlock>(f).Any(t => t.Text == "课程作业") && Find<TextBlock>(f).Any(t =>
+                        t.Text == "周日" && t.FontWeight == FontWeights.SemiBold && t.Parent is Grid g && g.Children.OfType<Border>().Any()),
+                        "only the weekday receives emphasis and a separate underline");
                     for (int i = 0; i < 6; i++) { Wheel(-60); await Task.Delay(26); }
                     await Shot("agenda-next");
                     Check(Has("课程展示彩排") && Has("图书馆还书") && !Has("期末复习计划") && Tip().EndsWith("5"), "wheel reveals one week and updates badge");
@@ -263,11 +278,13 @@ internal static partial class Tests
                     Click("设置"); await Task.Delay(320); Click("任务"); await Task.Delay(310);
                     Choice("显示范围").SelectedItem = "自定义天数";
                     var custom = Find<TextBox>(f).Single(t => AutomationProperties.GetName(t) == "自定义天数");
-                    custom.Text = "366"; Click("保存设置"); await Task.Delay(140);
-                    Check(Has("保存设置") && Prefs.Load().Until == RangeEnd.Sunday, "invalid custom horizon does not save");
-                    custom.Text = "21";
+                    custom.Text = "366"; await Task.Delay(140);
+                    Check(Find<TextBlock>(f).Any(t => t.IsVisible && t.Text.Contains("1 至 365")) &&
+                        Prefs.Load().Until == RangeEnd.Sunday, "invalid custom horizon does not save");
                     Find<CheckBox>(f).Single(t => AutomationProperties.GetName(t) == "列表显示项目名称").IsChecked = true;
-                    Click("保存设置"); await Shot("agenda-projects");
+                    Check(Prefs.Load().ShowProject && Prefs.Load().Until == RangeEnd.Sunday, "other settings save independently of invalid input");
+                    custom.Text = "21";
+                    await Reopen(); await Shot("agenda-projects");
                     Check(Prefs.Load().Days == 21 && Has("课程展示彩排") && Find<TextBlock>(f).Any(t => t.Text == "课程作业"), "custom horizon and project display");
                     Check(fake.Bodies.Count == 0, "range changes never call Todoist");
                     code = 0; return;
@@ -287,6 +304,9 @@ internal static partial class Tests
                 Click("任务"); await Shot("rules"); Click("账户"); await Shot("account"); Click("常规"); await Task.Delay(270);
                 var picker = Find<ComboBox>(f).ElementAt(1);
                 picker.SelectedIndex = 2;
+                await Task.Delay(320);
+                Check(Prefs.Load().Theme == 2 && f.Foreground is SolidColorBrush { Color.R: > 220 }, "theme changes in settings without returning home");
+                await Shot("settings-dark");
                 var scope = Find<ComboBox>(f).Single(x => AutomationProperties.GetName(x) == "托盘计数范围");
                 var badge = Find<CheckBox>(f).Single(x => AutomationProperties.GetName(x) == "托盘显示任务数量");
                 Check(scope.Items.Count == 5 && scope.Text == "今天及逾期", "default badge scope and choices");
@@ -295,8 +315,8 @@ internal static partial class Tests
                 Check(!scope.IsEnabled, "badge switch disables scope");
                 badge.IsChecked = true;
                 string Tip() => (string)typeof(Flyout).GetField("lastTip", flags)!.GetValue(f)!;
-                Click("保存设置"); await Shot("dark");
                 Check(Prefs.Load().Scope == BadgeScope.All && Tip().Contains("全部未完成任务 13 项") && Tip().EndsWith("13"), "persist and apply account badge immediately");
+                Click("返回"); await Shot("dark");
                 Check(Math.Abs(f.Height - homeHeight) < 3, "restores height");
                 Click("整理本周阅读笔记"); await Shot("edit");
                 Click("返回");
@@ -619,7 +639,7 @@ internal static partial class Tests
                 await Task.Delay(200);
                 Check(!Prefs.Load().IsPluginEnabled(usingThu ? "thu-homework" : "sample-adapter"), "plugin toggle off persisted immediately");
 
-                // Return home WITHOUT clicking 保存设置 -> buttons IMMEDIATELY hidden and P3 badges restored!
+                // Returning home immediately reflects the plugin switch.
                 Click("返回"); await Task.Delay(400);
                 SavePng("plugin-disabled");
                 Check(!Find<Button>(f).Any(b => (AutomationProperties.GetName(b) ?? "").StartsWith("去提交：")), "disabling plugin immediately hides all row submit buttons");
@@ -640,7 +660,7 @@ internal static partial class Tests
                 await Task.Delay(200);
                 Click("常规"); await Task.Delay(250);
                 Find<ComboBox>(f).ElementAt(1).SelectedIndex = 2; // Dark theme
-                Click("保存设置"); await Task.Delay(450);
+                Click("返回"); await Task.Delay(450);
                 SavePng("plugin-dark");
                 Check(Find<Button>(f).Count(b => (AutomationProperties.GetName(b) ?? "").StartsWith("去提交：")) == 3, "re-enabling plugin & saving general settings preserves enabled state");
 

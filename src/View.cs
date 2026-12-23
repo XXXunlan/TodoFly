@@ -477,8 +477,20 @@ internal partial class Flyout
         titleBox.Children.Add(title); titleBox.Children.Add(stroke);
         body.Children.Add(titleBox);
         var meta = new DockPanel { Margin = new(0, 3, 0, 0) };
-        var date = Label(r.When(), 12, r.Group == 0 ? red : sub);
-        if (r.Group != 4) PlaceIn(meta, date, Dock.Left);
+        if (r.Date != null)
+        {
+            var emphasis = r.Group == 0 ? red : main;
+            var weekday = Label(r.Weekday, 12, emphasis, true);
+            var mark = new Grid { Margin = new(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+            mark.Children.Add(weekday);
+            mark.Children.Add(new Border
+            {
+                Height = 1.4, CornerRadius = new(1), Background = emphasis,
+                Opacity = .55, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, -1)
+            });
+            PlaceIn(meta, mark, Dock.Left);
+            PlaceIn(meta, Label(r.DateAndTime(), 12, r.Group == 0 ? red : sub), Dock.Left);
+        }
         if (item.Rule != null)
         {
             var repeat = Glyph("\uE8EE", 11, sub); repeat.Margin = new(5, 0, 0, 0);

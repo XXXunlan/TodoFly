@@ -29,24 +29,24 @@ Local date detection is on by default. On sync it can write dates to existing un
 | Click a title | Open details, change the date, local time or priority, permanently delete the task (with two-step confirmation), or open it in Todoist. |
 | Type in the bottom field and press Enter | Quick Add using the language configured in Todoist. Try “Read chapter 3 tomorrow at 9am p2”. |
 | Press F5 | Sync now. |
-| Right-click the tray icon | Open settings. 常规 covers appearance, sync, shortcuts and startup. 任务 controls filters and date detection. 插件 manages mounted plugins. 账户 contains account actions, updates and exit. Click 保存设置 to save. |
+| Right-click the tray icon | Open settings. 常规 covers appearance, sync, shortcuts and startup. 任务 controls filters and date detection. 插件 manages mounted plugins. 账户 contains account actions, updates and exit. Changes are saved automatically. |
 
 The default view covers overdue items, today, tomorrow and the rest of the next seven days. Timed tasks become overdue when their time passes. All-day tasks become overdue the next day. The app uses the scheduled date first and the deadline as a fallback. Editing the date changes the schedule only.
 
 ### Browse the agenda
 
-Right-click the tray icon and open **设置 › 任务**. For a weekly homework list, select **截至本周日** and **按周 · 周一至周日**, then click **保存设置**. Tasks due through Sunday share one card. Overdue tasks stay separate.
+Right-click the tray icon and open **设置 › 任务**. For a weekly homework list, select **截至本周日** and **按周 · 周一至周日**. Tasks due through Sunday share one card. Overdue tasks stay separate.
 
 - **显示范围** sets the initial date range. Choose this Sunday, next Sunday, the end of the month, all dates or a custom 1–365 days starting tomorrow.
 - **日期分组** groups tasks by week (Monday through Sunday), day or month. The default **近期优先** separates today and tomorrow and groups later tasks in seven-day intervals. Project and priority filters still apply.
 - **Keep scrolling at the bottom**. A light scroll springs back. About three consecutive wheel notches reveal the next period with tasks, skipping empty weeks or months. Reopen the flyout to restore the saved range. The current-panel badge follows the expanded list.
-- Rows show the weekday, date and time. Hover over a title or open its details to see the project. Enable **列表显示项目名称** to show projects in the list.
+- Rows show the weekday in bold with a short underline, followed by the date and time. Hover over a title or open its details to see the project. Enable **列表显示项目名称** to show projects in the list.
 
 <img src="docs/agenda.png" width="318" alt="Calendar weeks with the next week expanded"> <img src="docs/agenda-settings.png" width="318" alt="Agenda settings">
 
 ### Tray badge
 
-Right-click the tray icon, choose a badge scope under **常规 › 托盘计数范围**, then click **保存设置** to apply it immediately. Hover over the icon for the scope and exact count. The icon shows a check mark at zero or when numbers are disabled, and 99+ above 99.
+Right-click the tray icon and choose a badge scope under **常规 › 托盘计数范围**. The count updates immediately. Hover over the icon for the scope and exact count. The icon shows a check mark at zero or when numbers are disabled, and 99+ above 99.
 
 | Badge scope | Open tasks counted |
 | --- | --- |

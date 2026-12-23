@@ -108,13 +108,15 @@ internal record Row(Entry Item, DateTime? Date, string Project, int Group)
     // The original urgency group drives tray counts even when several days share a card.
     public int Section { get; init; }
 
-    public string When()
+    public string Weekday => Date is DateTime value ? $"周{AgendaDates.Weekday(value)}" : "";
+    public string When() => Date == null ? "无日期" : $"{Weekday}  {DateAndTime()}";
+    public string DateAndTime()
     {
         if (Date == null) return "无日期";
         var date = Date.Value;
         var day = date.ToString(date.Year == DateTime.Today.Year ? "M月d日" : "yyyy年M月d日", CultureInfo.InvariantCulture);
         var time = Item.Timed ? date.ToString("HH:mm", CultureInfo.InvariantCulture) : Item.Due == null ? "截止" : "全天";
-        return $"周{AgendaDates.Weekday(date)}  {day}   {time}";
+        return $"{day}   {time}";
     }
 }
 
