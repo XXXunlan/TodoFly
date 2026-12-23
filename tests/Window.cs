@@ -115,6 +115,20 @@ internal static partial class Tests
             using var stream = File.Create(Path.Combine(folder, name + ".png"));
             png.Save(stream);
         }
+        void CheckWeekday(string task, bool dark)
+        {
+            var row = Find<Button>(f).Single(b => AutomationProperties.GetName(b) == task);
+            var labels = Find<TextBlock>(row).ToArray();
+            var title = labels.Single(t => t.Text == task);
+            var weekday = labels.Single(t => t.Text.Length == 2 && t.Text.StartsWith("周"));
+            var date = labels.Single(t => t.Text.Contains("月") && t.Text.Contains("日"));
+            static int Tone(TextBlock t) => ((SolidColorBrush)t.Foreground).Color.G;
+            Check(weekday.FontSize < title.FontSize && weekday.FontSize == date.FontSize &&
+                weekday.FontWeight == FontWeights.Normal && weekday.TextDecorations.Count == 0 &&
+                weekday.Parent is DockPanel && (dark
+                    ? Tone(title) > Tone(weekday) && Tone(weekday) > Tone(date)
+                    : Tone(title) < Tone(weekday) && Tone(weekday) < Tone(date)), "weekday contrast sits between title and date");
+        }
         async Task Shot(string name)
         {
             await Task.Delay(450);
@@ -247,9 +261,8 @@ internal static partial class Tests
                     Check(Prefs.Load().Until == RangeEnd.Sunday && Prefs.Load().Grouping == DateGrouping.Week, "week settings persisted");
                     Click("返回"); await Shot("agenda-week");
                     Check(Has("提交小组作业") && !Has("课程展示彩排") && !Has("查看更多任务"), "weekly boundary without a footer button");
-                    Check(!Find<TextBlock>(f).Any(t => t.Text == "课程作业") && Find<TextBlock>(f).Any(t =>
-                        t.Text == "周日" && t.FontWeight == FontWeights.SemiBold && t.Parent is Grid g && g.Children.OfType<Border>().Any()),
-                        "only the weekday receives emphasis and a separate underline");
+                    Check(!Find<TextBlock>(f).Any(t => t.Text == "课程作业") && Find<TextBlock>(f).Any(t => t.Text == "周日"), "compact weekday captions");
+                    CheckWeekday("提交小组作业", false);
                     for (int i = 0; i < 6; i++) { Wheel(-60); await Task.Delay(26); }
                     await Shot("agenda-next");
                     Check(Has("课程展示彩排") && Has("图书馆还书") && !Has("期末复习计划") && Tip().EndsWith("5"), "wheel reveals one week and updates badge");
@@ -290,6 +303,7 @@ internal static partial class Tests
                     code = 0; return;
                 }
                 f.Reveal(at: new Win.Pt(screen.Center.X, screen.Bottom)); await Shot("light");
+                CheckWeekday("参加课程小组讨论", false);
                 double homeHeight = f.Height;
                 Click("无日期任务"); await Shot("undated");
                 Check(Prefs.Load().Undated, "undated preference saved");
@@ -317,6 +331,7 @@ internal static partial class Tests
                 string Tip() => (string)typeof(Flyout).GetField("lastTip", flags)!.GetValue(f)!;
                 Check(Prefs.Load().Scope == BadgeScope.All && Tip().Contains("全部未完成任务 13 项") && Tip().EndsWith("13"), "persist and apply account badge immediately");
                 Click("返回"); await Shot("dark");
+                CheckWeekday("参加课程小组讨论", true);
                 Check(Math.Abs(f.Height - homeHeight) < 3, "restores height");
                 Click("整理本周阅读笔记"); await Shot("edit");
                 Click("返回");

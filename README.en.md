@@ -40,7 +40,7 @@ Right-click the tray icon and open **设置 › 任务**. For a weekly homework 
 - **显示范围** sets the initial date range. Choose this Sunday, next Sunday, the end of the month, all dates or a custom 1–365 days starting tomorrow.
 - **日期分组** groups tasks by week (Monday through Sunday), day or month. The default **近期优先** separates today and tomorrow and groups later tasks in seven-day intervals. Project and priority filters still apply.
 - **Keep scrolling at the bottom**. A light scroll springs back. About three consecutive wheel notches reveal the next period with tasks, skipping empty weeks or months. Reopen the flyout to restore the saved range. The current-panel badge follows the expanded list.
-- Rows show the weekday in bold with a short underline, followed by the date and time. Hover over a title or open its details to see the project. Enable **列表显示项目名称** to show projects in the list.
+- Rows show the weekday, date and time. Hover over a title or open its details to see the project. Enable **列表显示项目名称** to show projects in the list.
 
 <img src="docs/agenda.png" width="318" alt="Calendar weeks with the next week expanded"> <img src="docs/agenda-settings.png" width="318" alt="Agenda settings">
 

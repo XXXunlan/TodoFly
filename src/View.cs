@@ -11,7 +11,7 @@ internal partial class Flyout
     static readonly FontFamily Icons = new("Segoe Fluent Icons");
     static readonly CultureInfo Zh = new("zh-CN");
     static readonly Brush brand = Ink("CE3930");
-    Brush main = Brushes.Black, sub = Brushes.Gray, red = brand, card = Brushes.White, line = Brushes.LightGray;
+    Brush main = Brushes.Black, weekdayInk = Brushes.DimGray, sub = Brushes.Gray, red = brand, card = Brushes.White, line = Brushes.LightGray;
     readonly ResourceDictionary templates = new() { Source = new Uri("pack://application:,,,/TodoFly;component/Controls.xaml") };
     void ApplyTheme()
     {
@@ -24,6 +24,7 @@ internal partial class Flyout
         bool glass = Win.Glass(hwnd, dark, prefs.Glass && key?.GetValue("EnableTransparency") is not 0 && !SystemParameters.HighContrast);
         frame.Background = Ink((glass ? (dark ? "D4" : "AD") : "FF") + (dark ? "151617" : "F7F7F8"));
         main = Ink(dark ? "F7F7F8" : "1C1D21"); sub = Ink(dark ? "B9BBC1" : "656971");
+        weekdayInk = Ink(dark ? "D2D4D9" : "474B54");
         card = Ink(dark ? "E6363639" : "DFFFFFFF"); line = Ink(dark ? "15FFFFFF" : "10000000");
         red = Ink(dark ? "FF9189" : "BC3029");
         Resources["HoverFill"] = Ink(dark ? "17FFFFFF" : "0E000000");
@@ -479,16 +480,9 @@ internal partial class Flyout
         var meta = new DockPanel { Margin = new(0, 3, 0, 0) };
         if (r.Date != null)
         {
-            var emphasis = r.Group == 0 ? red : main;
-            var weekday = Label(r.Weekday, 12, emphasis, true);
-            var mark = new Grid { Margin = new(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
-            mark.Children.Add(weekday);
-            mark.Children.Add(new Border
-            {
-                Height = 1.4, CornerRadius = new(1), Background = emphasis,
-                Opacity = .55, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, -1)
-            });
-            PlaceIn(meta, mark, Dock.Left);
+            var weekday = Label(r.Weekday, 12, r.Group == 0 ? red : weekdayInk);
+            weekday.Margin = new(0, 0, 7, 0);
+            PlaceIn(meta, weekday, Dock.Left);
             PlaceIn(meta, Label(r.DateAndTime(), 12, r.Group == 0 ? red : sub), Dock.Left);
         }
         if (item.Rule != null)
