@@ -78,7 +78,11 @@ TodoFly 支持通过独立插件目录（`%LOCALAPPDATA%\TodoFly\plugins\<插件
 - **开发接口**：公共接口定义在 `sdk/TodoFly.Plugins`（安装版位于 `%LOCALAPPDATA%\Programs\TodoFly\sdk\TodoFly.Plugins.dll`），实现 `ITodoFlyPlugin` 即可按任务自定义隐藏优先级、行内快捷按钮、详情页跳转入口以及手动刷新（↻ / F5）联动钩子。
 
 <details>
-<summary>查看无日期面板、日期预览和设置</summary>
+<summary>查看任务编辑、无日期面板、日期预览和设置</summary>
+
+点击标题或备注即可编辑。备注支持多行，超过六行可在框内滚动。点「保存修改」会将改动同步到 Todoist，直接返回会放弃本次修改。关闭「设置 › 任务 › 详情页允许修改任务内容」后，标题和备注只读。
+
+<img src="docs/editor-focus.png" width="318" alt="浅色模式下编辑多行备注"> <img src="docs/edit.png" width="318" alt="深色模式下的任务详情">
 
 <img src="docs/undated.png" width="318" alt="展开无日期任务"> <img src="docs/date-preview.png" width="318" alt="识别日期和时间">
 <img src="docs/settings.png" width="318" alt="常规设置"> <img src="docs/rules.png" width="318" alt="任务规则">

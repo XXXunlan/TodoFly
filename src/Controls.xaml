@@ -18,6 +18,37 @@
      <ScrollViewer x:Name="PART_ContentHost" Padding="0" Margin="0" VerticalAlignment="Center" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False"/>
    </Border>
  </ControlTemplate>
+ <ControlTemplate x:Key="TaskText" TargetType="TextBox">
+   <Grid Background="Transparent" SnapsToDevicePixels="True">
+     <Border Name="Tint" CornerRadius="6" Margin="0,1" Background="Transparent"/>
+     <Border Name="Indicator" Background="{TemplateBinding CaretBrush}" Width="2.5" CornerRadius="1.25"
+             HorizontalAlignment="Left" VerticalAlignment="Top" Height="18" Margin="0,10,0,0" Opacity="0" IsHitTestVisible="False"/>
+     <TextBlock Name="Icon" Text="{TemplateBinding Tag}" FontFamily="Segoe Fluent Icons" FontSize="15"
+                FontWeight="Normal" Foreground="{DynamicResource Secondary}" Margin="10,12,0,0"
+                VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False"/>
+     <Grid Margin="34,9,8,9">
+       <ScrollViewer x:Name="PART_ContentHost" Padding="0" Margin="0" HorizontalScrollBarVisibility="Disabled"
+                     VerticalScrollBarVisibility="Auto" Focusable="False"/>
+       <TextBlock Name="Hint" Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=(AutomationProperties.HelpText)}"
+                  Foreground="{DynamicResource Secondary}" FontWeight="Normal" VerticalAlignment="Top"
+                  Margin="2,0,0,0" Visibility="Collapsed" IsHitTestVisible="False"/>
+     </Grid>
+   </Grid>
+   <ControlTemplate.Triggers>
+     <Trigger Property="Text" Value=""><Setter TargetName="Hint" Property="Visibility" Value="Visible"/></Trigger>
+     <Trigger Property="AcceptsReturn" Value="False">
+       <Setter TargetName="Icon" Property="Margin" Value="10,13,0,0"/>
+       <Setter TargetName="Indicator" Property="Margin" Value="0,11,0,0"/>
+     </Trigger>
+     <Trigger Property="IsMouseOver" Value="True">
+       <Setter TargetName="Tint" Property="Background" Value="{DynamicResource HoverFill}"/>
+     </Trigger>
+     <Trigger Property="IsKeyboardFocusWithin" Value="True">
+       <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource EditorAccent}"/>
+       <Setter TargetName="Tint" Property="Background" Value="{DynamicResource EditorFill}"/>
+     </Trigger>
+   </ControlTemplate.Triggers>
+ </ControlTemplate>
  <ControlTemplate x:Key="Switch" TargetType="CheckBox">
    <Grid Background="Transparent">
      <ContentPresenter VerticalAlignment="Center" Margin="0,0,52,0"/>

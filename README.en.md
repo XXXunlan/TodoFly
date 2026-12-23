@@ -76,7 +76,11 @@ TodoFly supports dynamically mounted plugins under `%LOCALAPPDATA%\TodoFly\plugi
 - **SDK**: Plugin contracts live in `sdk/TodoFly.Plugins` (installed alongside TodoFly at `%LOCALAPPDATA%\Programs\TodoFly\sdk\TodoFly.Plugins.dll`). Implement `ITodoFlyPlugin` to decorate matching tasks or hook into manual refresh (↻ / F5).
 
 <details>
-<summary>Undated tasks, date preview and settings</summary>
+<summary>Task editor, undated tasks, date preview and settings</summary>
+
+Click the title or notes to edit them. Notes expand up to six lines and scroll within the field after that. Click **保存修改** to sync changes to Todoist, or go back to discard them. Turn off **设置 › 任务 › 详情页允许修改任务内容** to make titles and notes read-only.
+
+<img src="docs/editor-focus.png" width="318" alt="Editing multiline notes in light mode"> <img src="docs/edit.png" width="318" alt="Task details in dark mode">
 
 <img src="docs/undated.png" width="318" alt="Undated tasks"> <img src="docs/date-preview.png" width="318" alt="Date preview">
 <img src="docs/settings.png" width="318" alt="General settings"> <img src="docs/rules.png" width="318" alt="Task preferences">

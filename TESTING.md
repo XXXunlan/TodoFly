@@ -5,7 +5,8 @@
 | 命令 | 范围 |
 | --- | --- |
 | `dotnet run --project tests -c Release` | 100+ 项离线测试，覆盖托盘计数、旧设置兼容、标题日期识别、时区/跨日/排序/筛选、DPAPI 缓存、网络异常、限流、命令确认、72 种坐标组合，以及插件挂载、URL 安全校验、异常隔离、即时启停与无锁卸载 |
-| `dotnet run --project tests -c Release -- --ui` | 创建真实 WPF 窗口和临时托盘图标。用模拟数据测试主题、尺寸、添加、编辑、6 秒撤销、无日期状态记忆、光标位置、日期预览、重复点击、失败恢复、Esc 和焦点切换 |
+| `dotnet run --project tests -c Release -- --ui` | 创建真实 WPF 窗口和临时托盘图标。用模拟数据测试主题、尺寸、添加、编辑、只读开关、6 秒撤销、无日期状态记忆、光标位置、日期预览、重复点击、失败恢复、Esc 和焦点切换 |
+| `dotnet run --project tests -c Release -- --ui --editor` | 单独检查浅色编辑器的占位文字、光标对齐、长标题换行、多行备注滚动、焦点切换及返回时不提交。深色与模拟同步检查包含在完整的 `--ui` 测试中。 |
 | `dotnet run --project tests -c Release -- --ui --agenda` | 在隔离窗口中验证设置自动保存、无效快捷键和写入失败回退、星期和日期的文字对比度、自定义天数校验、七天范围、轻滚回弹、连续滚动延伸、反向取消、惯性保护、自然周、跳过空周、托盘联动及滚动位置。加上 `--preview` 可在 `artifacts/pull` 导出 60 帧动效预览。 |
 | `dotnet run --project tests -c Release -- --ui-plugins` | 在隔离数据目录挂载插件，验证任务行右侧独立提交按钮、隐藏默认 P3 标识、清华插件的 OJ 行按钮与详情按钮打开同一作业、普通手动任务不受影响、详情页跳转按钮、设置页「插件」即时开关与截图渲染 |
 | `dotnet run --project tests -c Release -- --ui --timer` | 在界面测试后额外等待 63 秒，验证后台增量同步 |

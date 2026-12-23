@@ -542,6 +542,34 @@ internal partial class Flyout
         Footer();
     }
 
+    TextBox TaskText(string text, bool title)
+    {
+        var input = new TextBox
+        {
+            Template = (ControlTemplate)templates["TaskText"],
+            Tag = title ? "\uE70F" : "\uE8A4",
+            Text = text, FontFamily = FontFamily, FontSize = title ? 16 : 13.5,
+            FontWeight = title ? FontWeights.SemiBold : FontWeights.Normal,
+            Foreground = title ? main : secondaryInk, CaretBrush = red,
+            TextWrapping = TextWrapping.Wrap, AcceptsReturn = !title,
+            MaxLength = title ? 500 : 4000, MaxLines = title ? 3 : 6,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalContentAlignment = VerticalAlignment.Top,
+            Padding = new(0), BorderThickness = new(0), FocusVisualStyle = null
+        };
+        System.Windows.Automation.AutomationProperties.SetName(input, title ? "任务标题" : "任务备注");
+        System.Windows.Automation.AutomationProperties.SetHelpText(input, title ? "输入任务标题" : "添加备注（选填）");
+        input.IsKeyboardFocusWithinChanged += (_, _) =>
+        {
+            if (input.Template.FindName("Indicator", input) is not Border mark) return;
+            double target = input.IsKeyboardFocusWithin ? 1 : 0;
+            if (Animate) mark.BeginAnimation(OpacityProperty, Slide(mark.Opacity, target, 145));
+            else mark.Opacity = target;
+        };
+        return input;
+    }
+
     double detailReturnOffset;
     internal void Edit(Row row)
     {
@@ -554,54 +582,37 @@ internal partial class Flyout
         bar.Children.Add(link);
         TextBox? titleBox = null;
         TextBox? detailsBox = null;
+        var projectText = row.Project + (entry.Deadline != null ? "   ·   最终期限 " + entry.Deadline : "");
         if (prefs.EditContent)
         {
+            Resources["EditorAccent"] = red;
+            Resources["EditorFill"] = Ink(dark ? "0EFFFFFF" : "08000000");
             StartCard();
-            titleBox = new TextBox
+            var editor = fields!;
+            editor.Margin = new(5);
+            titleBox = TaskText(entry.Title, true);
+            detailsBox = TaskText(entry.Details, false);
+            editor.Children.Add(titleBox);
+            editor.Children.Add(detailsBox);
+            Separator();
+            var project = new DockPanel { Margin = new(10, 8, 10, 4) };
+            var folder = Glyph("\uE8B7", 14, sub);
+            folder.Margin = new(0, 0, 12, 0);
+            PlaceIn(project, folder, Dock.Left);
+            var name = Label(projectText, 12.5, sub);
+            name.TextWrapping = TextWrapping.Wrap;
+            project.Children.Add(name);
+            editor.Children.Add(project);
+            editor.SizeChanged += (_, e) =>
             {
-                Text = entry.Title,
-                FontSize = 15,
-                FontWeight = FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap,
-                AcceptsReturn = false,
-                MaxLength = 500,
-                Padding = new(8, 6, 8, 6),
-                Margin = new(4, 6, 4, 3),
-                VerticalContentAlignment = VerticalAlignment.Center
+                if (e.HeightChanged && e.PreviousSize.Height > 0 && !closing && editor.IsLoaded && page == Page.Edit)
+                    Dispatcher.InvokeAsync(() => { if (editor.IsLoaded && !closing) Fit(); }, DispatcherPriority.Loaded);
             };
-            System.Windows.Automation.AutomationProperties.SetName(titleBox, "任务标题");
-            fields!.Children.Add(titleBox);
-            var detailsGrid = new Grid { Margin = new(4, 3, 4, 6) };
-            detailsBox = new TextBox
-            {
-                Text = entry.Details,
-                FontSize = 13,
-                TextWrapping = TextWrapping.Wrap,
-                AcceptsReturn = true,
-                MaxLength = 4000,
-                MinHeight = 56,
-                MaxHeight = 112,
-                Padding = new(8, 6, 8, 6),
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalContentAlignment = VerticalAlignment.Top
-            };
-            System.Windows.Automation.AutomationProperties.SetName(detailsBox, "任务备注");
-            var detailsHint = Label("添加备注（选填）", 13, sub);
-            detailsHint.Margin = new(11, 7, 11, 0);
-            detailsHint.VerticalAlignment = VerticalAlignment.Top;
-            detailsHint.IsHitTestVisible = false;
-            detailsHint.Visibility = string.IsNullOrEmpty(entry.Details) ? Visibility.Visible : Visibility.Collapsed;
-            detailsBox.TextChanged += (_, _) =>
-                detailsHint.Visibility = string.IsNullOrEmpty(detailsBox.Text) ? Visibility.Visible : Visibility.Collapsed;
-            detailsGrid.Children.Add(detailsBox);
-            detailsGrid.Children.Add(detailsHint);
-            fields!.Children.Add(detailsGrid);
-            Note(row.Project + (entry.Deadline != null ? "   ·   最终期限 " + entry.Deadline : ""));
         }
         else
         {
             Note(entry.Title, true);
-            Note(row.Project + (entry.Deadline != null ? "   ·   最终期限 " + entry.Deadline : ""));
+            Note(projectText);
             if (entry.Details != "") Note(entry.Details);
         }
         if (entry.Rule != null) Note("重复规则  " + entry.Rule + "。改期只调整本次安排。");

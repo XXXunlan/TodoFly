@@ -305,6 +305,38 @@ internal static partial class Tests
                 f.Reveal(at: new Win.Pt(screen.Center.X, screen.Bottom)); await Shot("light");
                 CheckWeekday("参加课程小组讨论", false);
                 double homeHeight = f.Height;
+                Click("整理本周阅读笔记"); await Shot("editor-light");
+                var editorTitle = Find<TextBox>(f).Single(x => AutomationProperties.GetName(x) == "任务标题");
+                var editorNotes = Find<TextBox>(f).Single(x => AutomationProperties.GetName(x) == "任务备注");
+                editorNotes.Clear();
+                editorNotes.Focus();
+                await Shot("editor-empty");
+                var placeholder = (TextBlock)editorNotes.Template.FindName("Hint", editorNotes);
+                var caret = editorNotes.GetRectFromCharacterIndex(0);
+                var hintPos = placeholder.TranslatePoint(new Point(), editorNotes);
+                Console.WriteLine($"Note caret {caret} hint {hintPos} height {placeholder.ActualHeight}");
+                Check(placeholder.IsVisible && Math.Abs(caret.X - hintPos.X) < 1 &&
+                    Math.Abs(caret.Y + caret.Height / 2 - hintPos.Y - placeholder.ActualHeight / 2) < 1,
+                    "empty notes hint follows the caret");
+                editorTitle.Text = "整理本周阅读笔记，补充课堂讨论中提到的案例和参考文献";
+                editorNotes.Text = "核对图表数据，补充会议记录。\r\n把小组讨论的结论写在最后一页。";
+                await Shot("editor-focus");
+                Check(!placeholder.IsVisible && editorTitle.LineCount > 1 && editorNotes.LineCount >= 2, "wrapped title and multiline notes");
+                editorNotes.Text = string.Join("\r\n", Enumerable.Repeat("这是一行较长的备注。", 22));
+                editorNotes.CaretIndex = editorNotes.Text.Length;
+                await Task.Delay(200);
+                editorNotes.ScrollToEnd(); await Shot("editor-scroll");
+                Check(editorNotes.ExtentHeight > editorNotes.ViewportHeight && editorNotes.ActualHeight <= 145 &&
+                    editorNotes.VerticalOffset > 0 && editorNotes.GetLastVisibleLineIndex() == editorNotes.LineCount - 1,
+                    "long notes scroll within the editor");
+                editorTitle.Focus();
+                editorTitle.Clear();
+                await Shot("editor-title");
+                Check(((Border)editorTitle.Template.FindName("Indicator", editorTitle)).Opacity > .95 &&
+                    ((Border)editorNotes.Template.FindName("Indicator", editorNotes)).Opacity < .05, "focus highlight follows the active field");
+                Click("返回"); await Task.Delay(360);
+                Check(fake.Bodies.Count == 0, "preview and back do not submit edits");
+                if (Environment.GetCommandLineArgs().Contains("--editor")) { code = 0; return; }
                 Click("无日期任务"); await Shot("undated");
                 Check(Prefs.Load().Undated, "undated preference saved");
                 Click("展开或收起无日期列表"); await Task.Delay(320);
@@ -334,6 +366,12 @@ internal static partial class Tests
                 CheckWeekday("参加课程小组讨论", true);
                 Check(Math.Abs(f.Height - homeHeight) < 3, "restores height");
                 Click("整理本周阅读笔记"); await Shot("edit");
+                var darkNotes = Find<TextBox>(f).Single(x => AutomationProperties.GetName(x) == "任务备注");
+                darkNotes.Focus();
+                await Shot("editor-dark-focus");
+                Check(darkNotes.Text == "核对图表数据，补充会议记录。" &&
+                    ((Border)darkNotes.Template.FindName("Indicator", darkNotes)).Opacity > .95,
+                    "dark editor shows original notes and active indicator");
                 Click("返回");
                 await Task.Delay(360);
                 var input = Find<TextBox>(f).First(b => AutomationProperties.GetName(b) == "快速添加");
