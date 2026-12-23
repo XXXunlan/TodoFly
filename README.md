@@ -6,6 +6,8 @@ Windows 11 上的轻量 Todoist 托盘组件。按 **Ctrl + Alt + J** 看一眼�
 
 [下载安装包](https://github.com/XXXunlan/TodoFly/releases/latest/download/TodoFly-Setup.exe) · [更新记录](https://github.com/XXXunlan/TodoFly/releases) · [测试说明](TESTING.md) · [GPL-3.0-only](LICENSE)
 
+**[1.6.0 新功能](https://github.com/XXXunlan/TodoFly/releases/tag/v1.6.0)**　滚到列表底部，继续往下滚就能看到更远的任务。你也可以按自然周整理日程，直接在面板里改标题和备注。设置会自动保存，任务改动需点击「保存修改」。
+
 <p>
   <img src="docs/light.png" width="318" alt="浅色任务列表">
   <img src="docs/completion.gif" width="335" alt="深色模式下的勾选动画">
@@ -17,7 +19,7 @@ Windows 11 上的轻量 Todoist 托盘组件。按 **Ctrl + Alt + J** 看一眼�
 
 默认开启本地日期识别，同步时会为已有的无日期任务补日期并写回 Todoist。规则和关闭方式见下文。
 
-1. 在 Windows 11 x64 上运行 `TodoFly-Setup.exe`。安装包自带 .NET 10 运行时，按当前用户安装，默认登录时启动。本地编译的安装包未签名。
+1. 在 Windows 11 x64 上运行 `TodoFly-Setup.exe`。安装包未签名，自带 .NET 10 运行时。首次安装仅对当前用户生效，默认登录时启动。已有用户直接运行新版安装包即可保留账户和偏好设置。
 2. 从 Todoist「设置 › 集成 › 开发者」复制[个人 API Token](https://www.todoist.com/help/todoist/integrations/find-your-api-token-Jpzx9IIlB)，在组件的连接窗口中验证。请勿将 Token 发到 Issue 或截图中。
 3. 如果图标藏在折叠区，打开 Windows「设置 › 个性化 › 任务栏 › 其他系统托盘图标」，开启 TodoFly。
 
@@ -26,7 +28,7 @@ Windows 11 上的轻量 Todoist 托盘组件。按 **Ctrl + Alt + J** 看一眼�
 | 单击托盘图标或按 Ctrl + Alt + J | 展开或收起。按 Esc 或点击外部也可收起 |
 | 点击任务左侧圆圈 | 收起任务，6 秒后提交。重复任务由 Todoist 安排下一次 |
 | 点击右上角「无日期」 | 在顶部显示前 3 项，可以展开查看全部。再点一次隐藏，组件会记住这一选择 |
-| 点击标题 | 查看详情，修改标题和备注（可在「设置 › 任务」关闭）、日期、本地时间和优先级、永久删除任务（需二次点击确认），或在 Todoist 中打开 |
+| 点击标题 | 编辑任务内容、日期、时间和优先级，或在 Todoist 中打开。永久删除需二次确认 |
 | 底部输入框按 Enter | 快速添加。试试「明天 9 点开会 p2」，解析语言取决于 Todoist 账户设置 |
 | F5 或刷新按钮 | 立即同步 |
 | 右键单击图标 | 打开设置，可更改快捷键、主题、排序、显示范围、筛选条件和自启动，也可退出。修改后自动保存 |
@@ -35,14 +37,20 @@ Windows 11 上的轻量 Todoist 托盘组件。按 **Ctrl + Alt + J** 看一眼�
 
 ### 按日程浏览
 
-右键托盘图标，打开「设置 › 任务」。如果只想看这周要交的作业，选择「截至本周日」和「按周 · 周一至周日」。本周剩下的任务会排在同一张卡片里，已逾期任务单独列出。
+右键托盘图标，打开「设置 › 任务」。例如，要把本周剩余的作业放进同一张卡片，将「显示范围」设为「截至本周日」，再将「日期分组」设为「按周 · 周一至周日」。逾期任务会单独列出。若只看某门课，还可以选择对应项目。
 
 - **显示范围**决定每次打开时先看到多少天。可以选本周日、下周日、本月底、全部日期，也可以在「自定义天数」输入从明天开始的 1 至 365 天。
 - **日期分组**可以选近期优先、按周、按天或按月。近期优先会单列今天和明天，七天以后的任务按每七天一组显示。项目、优先级筛选和组内排序继续生效。
 - **滑到列表底部后继续向下滚动**。轻滚一格，列表会回弹。连续滚动约三格，下一段有任务的日程会从底部展开，自动跳过空周或空月。重新打开面板会恢复原范围。托盘的「当前面板」计数也会随之更新。
 - 任务行依次显示星期、日期和时间，例如「周五  12月25日  23:59」。项目名默认隐藏，悬停在标题上或打开详情即可查看，也可开启「列表显示项目名称」。
 
-<img src="docs/agenda.png" width="318" alt="按自然周分组并展开下一周"> <img src="docs/agenda-settings.png" width="318" alt="任务范围和日期分组设置">
+<img src="docs/agenda-pull.gif" width="318" alt="滚到底部后轻滚回弹，连续滚动展开下一段日程"> <img src="docs/agenda.png" width="318" alt="按自然周分组并展开下一周">
+
+### 编辑任务
+
+点击任务进入详情。标题会自动换行，备注超过六行后可以在框内滚动。点「保存修改」将改动同步到 Todoist，直接返回会放弃本次修改。想让标题和备注保持只读，可以关闭「设置 › 任务 › 详情页允许修改任务内容」。
+
+<img src="docs/editor-focus.png" width="318" alt="浅色模式下编辑多行备注"> <img src="docs/edit.png" width="318" alt="深色模式下的任务详情">
 
 ### 托盘计数
 
@@ -69,7 +77,7 @@ Windows 11 上的轻量 Todoist 托盘组件。按 **Ctrl + Alt + J** 看一眼�
 
 ## 插件扩展
 
-TodoFly 支持通过独立插件目录（`%LOCALAPPDATA%\TodoFly\plugins\<插件ID>\`）动态挂载扩展功能，仅影响本机界面展示，不会修改云端任务或向云端写入额外备注。
+TodoFly 从 `%LOCALAPPDATA%\TodoFly\plugins\<插件ID>\` 加载插件。插件可以添加任务操作，也可以在手动刷新时触发外部服务同步。请只安装来自可信来源的插件。
 
 - **安装与卸载**：在「设置 › 插件」点击「加载插件 (选择 plugin.json)…」，或直接将包含 `plugin.json` 与入口 `.dll` 的文件夹放入插件目录；点击插件卡片右下角「卸载」即可立即卸载并清理本机插件目录。
 - **一键联动清华作业清单**：安装 [THU-Homework](https://github.com/XXXunlan/THU-Homework) 0.7.0+ Edge 扩展后，直接点击扩展页的「一键联动 TodoFly」（通过 `todofly://link?ext=...` 唤起确认页），或在「设置 › 插件 › 联动清华作业清单…」中选择扩展目录。确认后 TodoFly 会从 GitHub Release 下载并严格校验 SHA-256，自动安装插件与本机桥接程序，并可自动查找或新建私人项目「课程作业」。
@@ -78,14 +86,10 @@ TodoFly 支持通过独立插件目录（`%LOCALAPPDATA%\TodoFly\plugins\<插件
 - **开发接口**：公共接口定义在 `sdk/TodoFly.Plugins`（安装版位于 `%LOCALAPPDATA%\Programs\TodoFly\sdk\TodoFly.Plugins.dll`），实现 `ITodoFlyPlugin` 即可按任务自定义隐藏优先级、行内快捷按钮、详情页跳转入口以及手动刷新（↻ / F5）联动钩子。
 
 <details>
-<summary>查看任务编辑、无日期面板、日期预览和设置</summary>
-
-点击标题或备注即可编辑。备注支持多行，超过六行可在框内滚动。点「保存修改」会将改动同步到 Todoist，直接返回会放弃本次修改。关闭「设置 › 任务 › 详情页允许修改任务内容」后，标题和备注只读。
-
-<img src="docs/editor-focus.png" width="318" alt="浅色模式下编辑多行备注"> <img src="docs/edit.png" width="318" alt="深色模式下的任务详情">
+<summary>查看无日期面板、日期预览和设置</summary>
 
 <img src="docs/undated.png" width="318" alt="展开无日期任务"> <img src="docs/date-preview.png" width="318" alt="识别日期和时间">
-<img src="docs/settings.png" width="318" alt="常规设置"> <img src="docs/rules.png" width="318" alt="任务规则">
+<img src="docs/settings.png" width="318" alt="常规设置"> <img src="docs/agenda-settings.png" width="318" alt="按周分组的设置示例">
 
 </details>
 

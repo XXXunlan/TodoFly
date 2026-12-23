@@ -484,7 +484,7 @@ internal static partial class ThuLink
                 throw new InvalidOperationException("下载地址包含非法认证信息");
 
             using var req = new HttpRequestMessage(HttpMethod.Get, current);
-            req.Headers.UserAgent.ParseAdd("TodoFly/1.5.0");
+            req.Headers.UserAgent.ParseAdd($"TodoFly/{typeof(ThuLink).Assembly.GetName().Version!.ToString(3)}");
             if (isApi && string.Equals(current.Host, "api.github.com", StringComparison.OrdinalIgnoreCase))
                 req.Headers.Accept.ParseAdd("application/vnd.github+json");
 

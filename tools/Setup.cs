@@ -6,7 +6,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Xunlan")]
 [assembly: AssemblyProduct("TodoFly")]
 class Setup

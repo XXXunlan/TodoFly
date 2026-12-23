@@ -6,6 +6,8 @@ A Windows 11 tray flyout for Todoist. Press **Ctrl + Alt + J** to check today’
 
 [Download the installer](https://github.com/XXXunlan/TodoFly/releases/latest/download/TodoFly-Setup.exe) · [Releases](https://github.com/XXXunlan/TodoFly/releases) · [Tests](TESTING.md) · [GPL-3.0-only](LICENSE)
 
+**[New in 1.6.0](https://github.com/XXXunlan/TodoFly/releases/tag/v1.6.0)** · Scroll past the end of the list to see later tasks, group your agenda by calendar week, and edit titles and notes in the flyout. Settings save automatically. Task edits sync when you click **保存修改** (Save changes).
+
 <p>
   <img src="docs/light.png" width="318" alt="Light task list">
   <img src="docs/completion.gif" width="335" alt="Completing a task in dark mode">
@@ -17,7 +19,7 @@ A Windows 11 tray flyout for Todoist. Press **Ctrl + Alt + J** to check today’
 
 Local date detection is on by default. On sync it can write dates to existing undated Todoist tasks. See the rules below.
 
-1. Run `TodoFly-Setup.exe` on Windows 11 x64. The unsigned per-user installer includes the .NET 10 runtime and enables launch at sign-in.
+1. Run `TodoFly-Setup.exe` on Windows 11 x64. The unsigned per-user installer includes the .NET 10 runtime and enables launch at sign-in on first install. Run the new installer over an existing installation to keep your account and preferences.
 2. Copy your [personal API token](https://www.todoist.com/help/todoist/integrations/find-your-api-token-Jpzx9IIlB) from Todoist Settings › Integrations › Developer. Paste it into the connection window and click 验证并连接. Keep the token out of issues and screenshots.
 3. If the tray icon is hidden, turn on TodoFly in Windows Settings › Personalization › Taskbar › Other system tray icons.
 
@@ -26,7 +28,7 @@ Local date detection is on by default. On sync it can write dates to existing un
 | Click the icon or press Ctrl + Alt + J | Toggle the flyout. Press Esc or click outside to dismiss it. |
 | Click a circle | Complete a task after the six-second undo window. Todoist schedules the next occurrence of recurring tasks. |
 | Click 无日期 in the header | Show three undated tasks at the top. Expand to see all or click the header button again to hide them. The app remembers this choice. |
-| Click a title | Open details, edit the title and description (optional toggle under 设置 › 任务, on by default), change the date, local time or priority, permanently delete the task (with two-step confirmation), or open it in Todoist. |
+| Click a title | Edit the task, date, time or priority, or open it in Todoist. Permanent deletion requires a second click. |
 | Type in the bottom field and press Enter | Quick Add using the language configured in Todoist. Try “Read chapter 3 tomorrow at 9am p2”. |
 | Press F5 | Sync now. |
 | Right-click the tray icon | Open settings. 常规 covers appearance, sync, shortcuts and startup. 任务 controls filters and date detection. 插件 manages mounted plugins. 账户 contains account actions, updates and exit. Changes are saved automatically. |
@@ -35,14 +37,20 @@ The default view covers overdue items, today, tomorrow and the rest of the next 
 
 ### Browse the agenda
 
-Right-click the tray icon and open **设置 › 任务**. For a weekly homework list, select **截至本周日** and **按周 · 周一至周日**. Tasks due through Sunday share one card. Overdue tasks stay separate.
+Right-click the tray icon and open **设置 › 任务** (Settings › Tasks). To see the rest of this week's assignments on one card, set **显示范围** (Range) to **截至本周日** (Through Sunday) and **日期分组** (Grouping) to **按周 · 周一至周日** (Monday through Sunday). Overdue tasks stay separate. Use the project filter to narrow the list to one course.
 
 - **显示范围** sets the initial date range. Choose this Sunday, next Sunday, the end of the month, all dates or a custom 1–365 days starting tomorrow.
 - **日期分组** groups tasks by week (Monday through Sunday), day or month. The default **近期优先** separates today and tomorrow and groups later tasks in seven-day intervals. Project and priority filters still apply.
 - **Keep scrolling at the bottom**. A light scroll springs back. About three consecutive wheel notches reveal the next period with tasks, skipping empty weeks or months. Reopen the flyout to restore the saved range. The current-panel badge follows the expanded list.
 - Rows show the weekday, date and time. Hover over a title or open its details to see the project. Enable **列表显示项目名称** to show projects in the list.
 
-<img src="docs/agenda.png" width="318" alt="Calendar weeks with the next week expanded"> <img src="docs/agenda-settings.png" width="318" alt="Agenda settings">
+<img src="docs/agenda-pull.gif" width="318" alt="A light scroll springs back, then continued scrolling reveals later tasks"> <img src="docs/agenda.png" width="318" alt="Calendar weeks with the next week expanded">
+
+### Edit a task
+
+Click a task to open its details. Titles wrap automatically. Notes expand up to six lines and scroll within the field after that. Click **保存修改** (Save changes) to sync edits to Todoist, or go back to discard them. To make titles and notes read-only, turn off **设置 › 任务 › 详情页允许修改任务内容**.
+
+<img src="docs/editor-focus.png" width="318" alt="Editing multiline notes in light mode"> <img src="docs/edit.png" width="318" alt="Task details in dark mode">
 
 ### Tray badge
 
@@ -63,11 +71,11 @@ Type `Reading group 12.17 20:00` to preview the detected time. Todoist Quick Add
 - Supported forms include `12.17`, `12/17`, `12月17号`, `2026-12-17`, `下午三点半` and `20:00`. Month comes first. When the year is omitted, the app uses the creation year and rolls forward a year if the date is more than seven days before creation.
 - Chinese relative phrases such as 明天 and 下周一 are anchored to the local creation date and only used for recently created tasks, up to two calendar days old. The parser skips multiple dates, common prices, versions, URLs and invalid dates. Bare numbers like `12.17` are interpreted as dates and can be ambiguous.
 - Each sync fills up to ten dates. Once TodoFly has observed a date, clearing it suppresses re-detection for the same title while the local cache is retained.
-- To turn off local detection, open 设置 › 任务, disable 自动补全日期 and save. No third-party language model receives your tasks.
+- To turn off local detection, disable **自动补全日期** under **设置 › 任务**. The change takes effect immediately. No third-party language model receives your tasks.
 
 ## Plugins
 
-TodoFly supports dynamically mounted plugins under `%LOCALAPPDATA%\TodoFly\plugins\<plugin-id>\`. Plugins only customize the local PC UI and never modify cloud tasks or add clutter to Todoist descriptions.
+TodoFly loads plugins from `%LOCALAPPDATA%\TodoFly\plugins\<plugin-id>\`. Plugins can add task actions and trigger external syncs during manual refresh. Only install plugins from sources you trust.
 
 - **Install & uninstall**: Open 设置 › 插件 and choose 加载插件 (选择 plugin.json)…, or place a folder containing `plugin.json` and its `.dll` entry into the plugins directory. Click 卸载 on a plugin card to unload and delete it cleanly.
 - **One-click THU-Homework linking**: After loading the [THU-Homework](https://github.com/XXXunlan/THU-Homework) 0.7.0+ Edge extension, click **一键联动 TodoFly** in the extension (launches the `todofly://link?ext=...` confirmation view) or open 设置 › 插件 › 联动清华作业清单…. On confirmation, TodoFly downloads the plugin and native host from GitHub Releases, verifies SHA-256 against `SHA256SUMS.txt`, registers Native Messaging for the current user, and can find or create the private `课程作业` project automatically.
@@ -76,14 +84,10 @@ TodoFly supports dynamically mounted plugins under `%LOCALAPPDATA%\TodoFly\plugi
 - **SDK**: Plugin contracts live in `sdk/TodoFly.Plugins` (installed alongside TodoFly at `%LOCALAPPDATA%\Programs\TodoFly\sdk\TodoFly.Plugins.dll`). Implement `ITodoFlyPlugin` to decorate matching tasks or hook into manual refresh (↻ / F5).
 
 <details>
-<summary>Task editor, undated tasks, date preview and settings</summary>
-
-Click the title or notes to edit them. Notes expand up to six lines and scroll within the field after that. Click **保存修改** to sync changes to Todoist, or go back to discard them. Turn off **设置 › 任务 › 详情页允许修改任务内容** to make titles and notes read-only.
-
-<img src="docs/editor-focus.png" width="318" alt="Editing multiline notes in light mode"> <img src="docs/edit.png" width="318" alt="Task details in dark mode">
+<summary>Undated tasks, date preview and settings</summary>
 
 <img src="docs/undated.png" width="318" alt="Undated tasks"> <img src="docs/date-preview.png" width="318" alt="Date preview">
-<img src="docs/settings.png" width="318" alt="General settings"> <img src="docs/rules.png" width="318" alt="Task preferences">
+<img src="docs/settings.png" width="318" alt="General settings"> <img src="docs/agenda-settings.png" width="318" alt="Weekly grouping settings">
 
 </details>
 
