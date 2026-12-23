@@ -25,10 +25,23 @@ internal static class TrayCount
     };
 }
 
+internal enum DateGrouping { Recent, Week, Day, Month }
+internal enum RangeEnd { Days, Sunday, NextSunday, Month }
+
 internal record Prefs(int Interval = 60, int Theme = 0, int Days = 7, int Sort = 0, int Min = 1,
     string Project = "", bool Undated = false, string Hotkey = "Ctrl+Alt+J", bool Glass = true, bool Count = true,
-    bool AutoDates = true, BadgeScope Scope = BadgeScope.TodayAndOverdue, string[]? DisabledPlugins = null)
+    bool AutoDates = true, BadgeScope Scope = BadgeScope.TodayAndOverdue, string[]? DisabledPlugins = null,
+    RangeEnd Until = RangeEnd.Days, DateGrouping Grouping = DateGrouping.Recent, bool ShowProject = false)
 {
+    internal const int AllDates = 36500;
+    internal DateTime Through(DateTime today) => Until switch
+    {
+        RangeEnd.Sunday => AgendaDates.Sunday(today),
+        RangeEnd.NextSunday => AgendaDates.Sunday(today).AddDays(7),
+        RangeEnd.Month => AgendaDates.MonthEnd(today),
+        _ => Days >= AllDates ? DateTime.MaxValue.Date : today.Date.AddDays(Math.Max(0, Days))
+    };
+
     public bool IsPluginEnabled(string id)
         => DisabledPlugins == null || !DisabledPlugins.Contains(id, StringComparer.OrdinalIgnoreCase);
 
@@ -92,11 +105,16 @@ internal record Entry(string Id, string Title, string Project, int Priority, str
 }
 internal record Row(Entry Item, DateTime? Date, string Project, int Group)
 {
+    // The original urgency group drives tray counts even when several days share a card.
+    public int Section { get; init; }
+
     public string When()
     {
         if (Date == null) return "无日期";
-        var prefix = Group is 1 or 2 ? "" : Date.Value.ToString("M月d日 ");
-        return (prefix + (Item.Timed ? Date.Value.ToString("HH:mm") : Item.Due == null ? "截止" : "全天")).Trim();
+        var date = Date.Value;
+        var day = date.ToString(date.Year == DateTime.Today.Year ? "M月d日" : "yyyy年M月d日", CultureInfo.InvariantCulture);
+        var time = Item.Timed ? date.ToString("HH:mm", CultureInfo.InvariantCulture) : Item.Due == null ? "截止" : "全天";
+        return $"{day} 周{AgendaDates.Weekday(date)}   {time}";
     }
 }
 
@@ -111,22 +129,31 @@ internal record Snapshot
     // A manual removal of a date takes precedence over hints in an unchanged title.
     public Dictionary<string, string> DatedTitles { get; init; } = new();
 
-    public List<Row> Rows(Prefs p, DateTime now)
+    public List<Row> Rows(Prefs p, DateTime now) => Rows(p, now, p.Through(now), null, out _);
+
+    public List<Row> Rows(Prefs p, DateTime now, DateTime through, IReadOnlySet<string>? pending, out DateTime? next)
     {
+        next = null;
         var filtered = new List<Row>();
         foreach (var i in Items.Values)
         {
-            if (i.Priority < p.Min || (p.Project != "" && i.Project != p.Project)) continue;
+            if (i.Priority < p.Min || (p.Project != "" && i.Project != p.Project) || pending?.Contains(i.Id) == true) continue;
             var local = i.Local();
+            if (local?.Date > through)
+            {
+                if (next == null || local.Value.Date < next) next = local.Value.Date;
+                continue;
+            }
             var days = (local?.Date - now.Date)?.Days;
-            if (days > p.Days || (days == null && !p.Undated)) continue;
+            if (days == null && !p.Undated) continue;
             int group = days switch { null => 4, < 0 => 0, 0 when i.Timed && local < now => 0, 0 => 1, 1 => 2, _ => 3 };
-            filtered.Add(new(i, local, Projects.GetValueOrDefault(i.Project, "收件箱"), group));
+            filtered.Add(new(i, local, Projects.GetValueOrDefault(i.Project, "收件箱"), group)
+                { Section = AgendaDates.Key(p.Grouping, now.Date, local, group) });
         }
-        var rows = filtered.OrderBy(r => r.Group);
+        var rows = filtered.OrderBy(r => r.Section);
         if (p.Sort == 1) rows = rows.ThenByDescending(r => r.Item.Priority);
         if (p.Sort == 2) rows = rows.ThenBy(r => r.Project);
-        return rows.ThenBy(r => r.Item.Timed ? r.Date : r.Date?.Date.AddDays(1).AddTicks(-1))
+        return rows.ThenBy(r => r.Item.Timed ? r.Date : r.Date?.Date.Add(TimeOnly.MaxValue.ToTimeSpan()))
             .ThenByDescending(r => r.Item.Priority).ThenBy(r => r.Item.Title).ToList();
     }
 

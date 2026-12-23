@@ -6,6 +6,7 @@
 | --- | --- |
 | `dotnet run --project tests -c Release` | 100+ 项离线测试，覆盖托盘计数、旧设置兼容、标题日期识别、时区/跨日/排序/筛选、DPAPI 缓存、网络异常、限流、命令确认、72 种坐标组合，以及插件挂载、URL 安全校验、异常隔离、即时启停与无锁卸载 |
 | `dotnet run --project tests -c Release -- --ui` | 创建真实 WPF 窗口和临时托盘图标。用模拟数据测试主题、尺寸、添加、编辑、6 秒撤销、无日期状态记忆、光标位置、日期预览、重复点击、失败恢复、Esc 和焦点切换 |
+| `dotnet run --project tests -c Release -- --ui --agenda` | 在隔离窗口中验证自然周切换、自定义天数校验、星期与项目显示、底部滚轮延伸、跳过空周、托盘联动、返回详情前的滚动位置与收起重置 |
 | `dotnet run --project tests -c Release -- --ui-plugins` | 在隔离数据目录挂载插件，验证任务行右侧独立提交按钮、隐藏默认 P3 标识、清华插件的 OJ 行按钮与详情按钮打开同一作业、普通手动任务不受影响、详情页跳转按钮、设置页「插件」即时开关与截图渲染 |
 | `dotnet run --project tests -c Release -- --ui --timer` | 在界面测试后额外等待 63 秒，验证后台增量同步 |
 | `dotnet run --project tests -c Release -- --ui --preview` | 将隔离窗口直接渲染为 PNG 序列，保存在 `artifacts/sequence`。窗口截图在 `artifacts` 目录下，不读取桌面像素 |

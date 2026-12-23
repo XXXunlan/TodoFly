@@ -22,7 +22,8 @@ internal partial class Flyout
         var dock = new DockPanel { Margin = new(7, 7, 7, 7) };
         var code = label switch
         {
-            "日期" or "显示范围" => "\uE787",
+            "日期" or "显示范围" or "自定义天数" => "\uE787",
+            "日期分组" => "\uE8FD",
             "时间" => "\uE823",
             "自动同步" => "\uE895",
             "外观" => "\uE790",
@@ -131,16 +132,36 @@ internal partial class Flyout
         foreach (var pane in pages) panes.Children.Add(pane);
         list.Children.Add(panes);
         pagePane = pages[0]; Caption("同步与外观"); StartCard();
-        int[] times = [60, 30, 120, 300, 900, 0], ranges = [7, 0, 1, 3, 14, 30, 36500];
+        int[] times = [60, 30, 120, 300, 900, 0];
         var sync = Choice("自动同步", ["每 60 秒", "每 30 秒", "每 2 分钟", "每 5 分钟", "每 15 分钟", "仅手动和打开时"], Array.IndexOf(times, prefs.Interval));
         var theme = Choice("外观", ["跟随系统", "浅色", "深色"], prefs.Theme);
         var glass = Toggle("亚克力背景", prefs.Glass);
         pagePane = pages[1]; Caption("显示与排序"); StartCard();
-        var days = Choice("显示范围", ["未来七天", "截至今天", "截至明天", "未来三天", "未来两周", "未来 30 天", "全部日期"], Array.IndexOf(ranges, prefs.Days));
+        (string Name, RangeEnd End, int? Days)[] ranges = [
+            ("截至今天", RangeEnd.Days, 0), ("截至明天", RangeEnd.Days, 1),
+            ("截至本周日", RangeEnd.Sunday, null), ("截至下周日", RangeEnd.NextSunday, null),
+            ("截至本月底", RangeEnd.Month, null), ("未来 3 天", RangeEnd.Days, 3),
+            ("未来 7 天", RangeEnd.Days, 7), ("未来 14 天", RangeEnd.Days, 14),
+            ("未来 30 天", RangeEnd.Days, 30), ("全部日期", RangeEnd.Days, Prefs.AllDates),
+            ("自定义天数", RangeEnd.Days, null)
+        ];
+        int preset = Array.FindIndex(ranges, r => r.End == prefs.Until && (r.End != RangeEnd.Days || r.Days == prefs.Days));
+        var days = Choice("显示范围", ranges.Select(r => r.Name).ToArray(), preset < 0 ? ranges.Length - 1 : preset);
+        var custom = new TextBox { Text = (prefs.Days is >= 1 and <= 365 ? prefs.Days : 7).ToString(),
+            VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "从明天起再显示 1 至 365 天" };
+        Field("自定义天数", custom);
+        var customRow = fields!.Children[^1];
+        var customLine = fields.Children[^2];
+        void UpdateRange() => customLine.Visibility = customRow.Visibility =
+            days.SelectedIndex == ranges.Length - 1 ? Visibility.Visible : Visibility.Collapsed;
+        days.SelectionChanged += (_, _) => UpdateRange();
+        UpdateRange();
+        var grouping = Choice("日期分组", ["近期优先", "按周 · 周一至周日", "按天", "按月"], (int)prefs.Grouping);
         var sort = Choice("组内排序", ["截止时间", "优先级", "所属项目"], prefs.Sort);
         var priority = Choice("优先级", ["全部优先级", "P1 至 P3", "P1 和 P2", "仅 P1"], prefs.Min - 1);
         var projects = api.Data.Projects.OrderBy(p => p.Value).Prepend(new("", "全部项目")).ToArray();
         var project = Choice("项目", projects.Select(p => p.Value).ToArray(), Array.FindIndex(projects, p => p.Key == prefs.Project));
+        var showProject = Toggle("列表显示项目名称", prefs.ShowProject);
         var auto = Toggle("自动补全日期", prefs.AutoDates);
         var explain = Label("从无日期任务的标题识别「12.17 晚上 8 点」等写法，自动同步到 Todoist。手动清除后不再补回。", 12, sub);
         explain.TextWrapping = TextWrapping.Wrap; explain.Margin = new(7, 0, 7, 9);
@@ -397,13 +418,26 @@ internal partial class Flyout
         ShowTab(0, false);
         void Save()
         {
+            var range = ranges[days.SelectedIndex];
+            int span = range.Days ?? 7;
+            if (days.SelectedIndex == ranges.Length - 1 &&
+                (!int.TryParse(custom.Text, out span) || span is < 1 or > 365))
+            {
+                ShowTab(1, false); custom.Focus(); custom.SelectAll(); custom.BringIntoView();
+                Message("请输入 1 至 365 的天数"); return;
+            }
             var text = hot.Text.Trim();
             bool rebind = text != prefs.Hotkey || !hotOk;
             int next = hotId == 17 ? 18 : 17;
             if (rebind && !Win.Bind(hwnd, text, next)) { Message("快捷键无效或已被占用，请更换"); return; }
-            var opt = new Prefs(times[sync.SelectedIndex], theme.SelectedIndex, ranges[days.SelectedIndex], sort.SelectedIndex,
-                priority.SelectedIndex + 1, projects[project.SelectedIndex].Key, prefs.Undated, text, glass.IsChecked == true,
-                count.IsChecked == true, auto.IsChecked == true, scopes[scope.SelectedIndex], prefs.DisabledPlugins);
+            var opt = prefs with
+            {
+                Interval = times[sync.SelectedIndex], Theme = theme.SelectedIndex, Days = span, Until = range.End,
+                Grouping = (DateGrouping)grouping.SelectedIndex, ShowProject = showProject.IsChecked == true,
+                Sort = sort.SelectedIndex, Min = priority.SelectedIndex + 1, Project = projects[project.SelectedIndex].Key,
+                Hotkey = text, Glass = glass.IsChecked == true, Count = count.IsChecked == true,
+                AutoDates = auto.IsChecked == true, Scope = scopes[scope.SelectedIndex]
+            };
             try
             {
                 if (Win.Startup != startup.IsChecked) Win.SetStartup(startup.IsChecked == true);
@@ -412,6 +446,7 @@ internal partial class Flyout
             catch { if (rebind) Win.UnregisterHotKey(hwnd, next); Message("无法保存设置，请检查本地权限"); return; }
             if (rebind) { Win.UnregisterHotKey(hwnd, hotId); hotId = next; hotOk = true; }
             bool checkDates = !prefs.AutoDates && opt.AutoDates;
+            extendedThrough = null;
             prefs = opt; info = alert = ""; Recount(); Home();
             if (checkDates) _ = Run();
         }
@@ -422,8 +457,10 @@ internal partial class Flyout
         Footer(bottom);
     }
 
+    double detailReturnOffset;
     internal void Edit(Row row)
     {
+        detailReturnOffset = scroller.VerticalOffset;
         info = ""; alert = "";
         var entry = row.Item; editId = entry.Id;
         var bar = Begin(Page.Edit, "任务详情");

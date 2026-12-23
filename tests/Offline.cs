@@ -33,6 +33,25 @@ internal static partial class Tests
         Check(Rows(new(Project: "b", Min: 3)).Single().Item.Id == "tom", "project & priority filters");
         var oldPrefs = JsonSerializer.Deserialize<Prefs>("""{"Count":false,"Days":3}""")!;
         Check(oldPrefs.Scope == BadgeScope.TodayAndOverdue && !oldPrefs.Count && oldPrefs.Days == 3, "legacy tray preferences");
+        Check(oldPrefs.Grouping == DateGrouping.Recent && oldPrefs.Until == RangeEnd.Days && !oldPrefs.ShowProject, "legacy range preferences");
+        var weeks = new Prefs(Until: RangeEnd.Sunday, Grouping: DateGrouping.Week);
+        Check(weeks.Through(d) == d.Date && Rows(weeks).Count == 5, "Sunday includes today but not next Monday");
+        var wed = new DateTime(2026, 12, 23);
+        Check(weeks.Through(wed) == new DateTime(2026, 12, 27) &&
+            (weeks with { Until = RangeEnd.NextSunday }).Through(wed) == new DateTime(2027, 1, 3), "Sunday cutoffs span the new year");
+        Check((weeks with { Until = RangeEnd.Month }).Through(new DateTime(2028, 2, 1)) == new DateTime(2028, 2, 29), "leap month cutoff");
+        var weekRows = Rows(weeks with { Until = RangeEnd.Days, Days = 16, Sort = 1 });
+        Check(weekRows.Where(r => r.Item.Id is "tom" or "last").All(r => r.Section == 1) &&
+            weekRows.Last().Section == 8, "Monday through Sunday share one card, next Monday starts another");
+        Check(weekRows.Count(r => r.Group <= 1) == 5 && weekRows.Count(r => r.Section < 0) == 2, "week grouping preserves badge and overdue semantics");
+        Check(Rows(new(Grouping: DateGrouping.Day)).Select(r => r.Section).Distinct().Count() == 4, "daily groups preserve overdue");
+        Check(Rows(new(Grouping: DateGrouping.Month)).Select(r => r.Section).Distinct().Count() == 2, "monthly groups");
+        Check(Rows().Single(r => r.Item.Id == "tom").When().Contains("周一") && Rows().First().When().Contains("周六"), "weekday for scheduled and overdue dates");
+        var first = snap.Rows(new(Project: "a"), d, d.Date, new HashSet<string> { "last" }, out var next);
+        Check(first.Count == 5 && next == d.Date.AddDays(8), "next date skips empty days, other projects and pending closes");
+        Check(AgendaDates.Extend(DateGrouping.Week, wed, wed.AddDays(8)) == new DateTime(2027, 1, 3), "extension includes next nonempty week");
+        Check(AgendaDates.Extend(DateGrouping.Month, wed, new DateTime(2027, 2, 13)) == new DateTime(2027, 2, 28), "extension through month end");
+        Check(Rows(new(Days: 25)).Count == 8 && Rows(new(Days: Prefs.AllDates, Undated: true)).Count == 9, "custom and unlimited ranges");
         int Count(BadgeScope scope, Prefs? p = null, params string[] hidden) =>
             TrayCount.Calculate(scope, Rows(p).Where(r => !hidden.Contains(r.Item.Id)).ToList(), snap, hidden.ToHashSet(), d);
         Check(Count(BadgeScope.TodayAndOverdue) == 5 && Count(BadgeScope.Today) == 4, "today includes elapsed times but excludes previous days");

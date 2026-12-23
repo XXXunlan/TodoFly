@@ -33,6 +33,19 @@ Local date detection is on by default. On sync it can write dates to existing un
 
 The default view covers overdue items, today, tomorrow and the rest of the next seven days. Timed tasks become overdue when their time passes. All-day tasks become overdue the next day. The app uses the scheduled date first and the deadline as a fallback. Editing the date changes the schedule only.
 
+### Browse the agenda
+
+Right-click the tray icon and open **设置 › 任务**. For a weekly homework list, select **截至本周日** and **按周 · 周一至周日**, then click **保存设置**. Tasks due through Sunday share one card. Overdue tasks stay separate.
+
+- **显示范围** sets the initial date range. Choose this Sunday, next Sunday, the end of the month, all dates or a custom 1–365 days starting tomorrow.
+- **日期分组** groups tasks by week (Monday through Sunday), day or month. The default **近期优先** separates today and tomorrow and groups later tasks in seven-day intervals. Project and priority filters still apply.
+- **Scroll down again at the bottom** or click **查看更多** to reveal the next period with tasks. Empty weeks or months are skipped. Click **收起** or dismiss the flyout to reset the range. The current-panel badge follows the expanded list.
+- Rows show the date, weekday and time. Hover over a title or open its details to see the project. Enable **列表显示项目名称** to show projects in the list.
+
+<img src="docs/agenda.png" width="318" alt="Calendar weeks with the next week expanded"> <img src="docs/agenda-settings.png" width="318" alt="Agenda settings">
+
+### Tray badge
+
 Right-click the tray icon, choose a badge scope under **常规 › 托盘计数范围**, then click **保存设置** to apply it immediately. Hover over the icon for the scope and exact count. The icon shows a check mark at zero or when numbers are disabled, and 99+ above 99.
 
 | Badge scope | Open tasks counted |

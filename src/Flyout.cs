@@ -58,6 +58,7 @@ internal partial class Flyout : Window
         layout.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
         scroller.Content = list;
+        EnableAgendaScroll();
         try { api = new Sync(Vault.Token()); } catch { api = new Sync(""); alert = "无法读取本机授权，请重新连接"; }
         plugins.Sync(prefs.DisabledPluginSet());
         SourceInitialized += (_, _) =>
@@ -165,8 +166,9 @@ internal partial class Flyout : Window
     {
         var now = DateTime.Now;
         var pendingIds = undo.Select(u => u.Task.Id).ToHashSet();
-        var filtered = api.Data.Rows(prefs with { Undated = true }, now)
-            .Where(r => !pendingIds.Contains(r.Item.Id)).ToList();
+        if (minute.Date != now.Date) extendedThrough = null;
+        through = extendedThrough ?? prefs.Through(now);
+        var filtered = api.Data.Rows(prefs with { Undated = true }, now, through, pendingIds, out nextDate);
         noDate = filtered.Where(x => x.Group == 4).ToList();
         rows = filtered.Where(x => x.Group != 4).ToList();
         if (prefs.Undated) rows.InsertRange(0, noDate);
@@ -232,6 +234,7 @@ internal partial class Flyout : Window
     {
         if (!IsVisible || closing || modal) return;
         closing = true; generation++; resizingFrom = null;
+        if (extendedThrough != null) { extendedThrough = null; Recount(); }
         if (!SystemParameters.ClientAreaAnimation) { Hide(); return; }
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(130)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
         fade.Completed += (_, _) => { if (closing) Hide(); };
@@ -317,6 +320,7 @@ internal partial class Flyout : Window
         }
         var before = rows;
         var beforeCount = noDate.Count;
+        var beforeNext = nextDate;
         var initialPage = page;
         writing = command != null || add != null; busy = true; busyText = ""; lastTry = DateTime.UtcNow; info = alert = ""; Status();
         string? added = null;
@@ -360,7 +364,7 @@ internal partial class Flyout : Window
                 else if (info == "" && !string.IsNullOrEmpty(pluginRefresh.Info)) info = pluginRefresh.Info;
             }
             bool pluginUpdated = pluginRefresh != null && pluginRefresh.Triggered > 0;
-            if (IsVisible && !closing && ((page == Page.Home && completing.Count == 0 && (!before.SequenceEqual(rows) || beforeCount != noDate.Count || add != null || pluginUpdated)) ||
+            if (IsVisible && !closing && ((page == Page.Home && completing.Count == 0 && (!before.SequenceEqual(rows) || beforeCount != noDate.Count || beforeNext != nextDate || add != null || pluginUpdated)) ||
                 (page == Page.Edit && initialPage == page && command is "item_update" or "item_delete" && editId == original?.Id))) Home(page == Page.Home);
         }
         catch (Exception e)

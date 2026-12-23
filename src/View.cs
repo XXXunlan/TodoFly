@@ -124,9 +124,9 @@ internal partial class Flyout
         Dispatcher.InvokeAsync(() => { if (IsVisible && !closing) Fit(); }, DispatcherPriority.Loaded);
     }
 
-    void Home(bool preserve = false)
+    void Home(bool preserve = false, DateTime? revealAfter = null)
     {
-        var y = preserve ? scroller.VerticalOffset : 0;
+        var y = preserve ? scroller.VerticalOffset : page == Page.Edit && !showing ? detailReturnOffset : 0;
         bool typing = preserve && Keyboard.FocusedElement is TextBox;
         int caret = typing ? ((TextBox)Keyboard.FocusedElement!).CaretIndex : 0;
         var bar = Begin(Page.Home, DateTime.Today.ToString("M月d日", Zh));
@@ -158,23 +158,38 @@ internal partial class Flyout
             }
             empty.Children.Add(Label(api.Data.Cursor == "*" ? "等待首次同步" : "当前范围内没有待办", 14, sub)); list.Children.Add(empty);
         }
-        string[] labels = ["已逾期", "今天", "明天", prefs.Days >= 36500 ? "以后" : prefs.Days == 7 ? "未来七天" : $"未来 {prefs.Days} 天", "无日期"];
-        foreach (var group in rows.GroupBy(r => r.Group))
+        int entering = 0;
+        foreach (var group in rows.GroupBy(r => r.Section))
         {
+            var (label, icon) = AgendaDates.Heading(prefs.Grouping, minute.Date, through, group.Key);
             var section = new StackPanel();
             var heading = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(4, 10, 0, 6) };
-            var symbol = GroupIcon(group.Key);
+            var symbol = GroupIcon(icon);
             symbol.Margin = new(0, 0, 7, 0);
             heading.Children.Add(symbol);
-            heading.Children.Add(Label(labels[group.Key], 13, group.Key == 0 ? red : main, true));
+            heading.Children.Add(Label(label, 13, icon == 0 ? red : main, true));
             var count = Label(group.Count().ToString(), 12, sub); count.Margin = new(7, 1, 0, 0); heading.Children.Add(count);
-            section.Children.Add(heading);
-            var stack = new StackPanel();
-            foreach (var row in group.Take(group.Key == 4 && !allNoDate ? 3 : int.MaxValue))
+            var header = new DockPanel();
+            PlaceIn(header, heading, Dock.Left);
+            if (prefs.Grouping == DateGrouping.Week && group.Key is >= 0 and <= 7)
             {
-                stack.Children.Add(TaskRow(row, section, stack.Children.Count > 0));
+                var end = AgendaDates.Sunday(minute.Date.AddDays(group.Key));
+                if (end > through) end = through;
+                var until = Label($"截至 {end.Month}月{end.Day}日 周{AgendaDates.Weekday(end)}", 12, sub);
+                until.HorizontalAlignment = HorizontalAlignment.Right;
+                until.Margin = new(0, 10, 6, 6);
+                header.Children.Add(until);
             }
-            if (group.Key == 4 && group.Count() > 3)
+            section.Children.Add(header);
+            var stack = new StackPanel();
+            foreach (var row in group.Take(icon == 4 && !allNoDate ? 3 : int.MaxValue))
+            {
+                var tile = TaskRow(row, section, stack.Children.Count > 0);
+                stack.Children.Add(tile);
+                if (revealAfter != null && row.Date?.Date > revealAfter && entering < 10)
+                    Enter(tile, 0, 14, 290, 40 + entering++ * 22);
+            }
+            if (icon == 4 && group.Count() > 3)
             {
                 var expand = Tap(Label(allNoDate ? "收起" : "查看全部 " + group.Count() + " 项", 12, red), "展开或收起无日期列表", () =>
                 {
@@ -184,8 +199,9 @@ internal partial class Flyout
                 stack.Children.Add(expand);
             }
             var block = Box(stack, card, line); section.Children.Add(block); list.Children.Add(section);
-            if (group.Key == 4 && animateNoDate) Enter(section, 0, -9, 220);
+            if (icon == 4 && animateNoDate) Enter(section, 0, -9, 220);
         }
+        AddRangeControls();
         animateNoDate = false;
         var quick = new DockPanel { Margin = new(5, 3, 6, 3) };
         var input = new TextBox
@@ -417,7 +433,7 @@ internal partial class Flyout
         };
     }
 
-    UIElement TaskRow(Row r, StackPanel group, bool divider)
+    FrameworkElement TaskRow(Row r, StackPanel group, bool divider)
     {
         var item = r.Item;
         var decoration = plugins.Decorate(r);
@@ -439,7 +455,7 @@ internal partial class Flyout
         { Width = 40, Height = 44, SnapsToDevicePixels = false, UseLayoutRounding = false };
         var body = new StackPanel { Margin = new(1, 5, rowAction != null ? 6 : 10, 5) };
         var title = Label(item.Title.Replace("\n", " "), 14);
-        title.ToolTip = item.Title;
+        title.ToolTip = item.Title + Environment.NewLine + r.Project;
         var stroke = new Border
         {
             Height = 1.3,
@@ -460,8 +476,8 @@ internal partial class Flyout
             var repeat = Glyph("\uE8EE", 11, sub); repeat.Margin = new(5, 0, 0, 0);
             PlaceIn(meta, repeat, Dock.Left);
         }
-        var spacer = new Border { Background = line, Width = 1, Height = 10, Margin = new(9, 1, 9, 0) };
-        if (r.Group != 4) PlaceIn(meta, spacer, Dock.Left);
+        if (r.Group != 4 && prefs.ShowProject)
+            PlaceIn(meta, new Border { Background = line, Width = 1, Height = 10, Margin = new(9, 1, 9, 0) }, Dock.Left);
         if (!hidePriority)
         {
             var priority = item.Priority == 1 ? sub : color;
@@ -481,7 +497,10 @@ internal partial class Flyout
             PlaceIn(meta, Label("P" + (5 - item.Priority), 11.5, priority), Dock.Right);
             PlaceIn(meta, flag, Dock.Right);
         }
-        meta.Children.Add(Label(r.Project, 12, sub)); body.Children.Add(meta);
+        if (prefs.ShowProject) meta.Children.Add(Label(r.Project, 12, sub));
+        else meta.LastChildFill = false;
+        body.VerticalAlignment = VerticalAlignment.Center;
+        if (meta.Children.Count > 0) body.Children.Add(meta);
 
         FrameworkElement? rowActionHost = rowAction != null ? RowActionButton(rowAction, item.Title) : null;
         var tile = new Tile(shell, check, body, stroke, wash, group, rowActionHost);
@@ -499,6 +518,7 @@ internal partial class Flyout
         if (rowActionHost != null) PlaceIn(dock, rowActionHost, Dock.Right);
         open.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         AutomationProperties.SetName(open, item.Title);
+        AutomationProperties.SetHelpText(open, $"{r.When()} · {r.Project}");
         dock.Children.Add(open);
         if (completing.Contains(item.Id)) { tile.Draw(530); shell.IsHitTestVisible = false; }
         return shell;
